@@ -159,7 +159,7 @@ class EdgeTTS:
         return len(vals) >= n and all(v > limit_ms for v in vals)
 
     def active_base(self) -> str:
-        return "edge-tts(微软在线)"
+        return "edge-tts (Microsoft online)"
 
     # ---- 合成 ----
 

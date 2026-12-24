@@ -27,6 +27,11 @@ assets/local/
 refs/*
 !refs/README.md
 
+# ── Live face/voice pipeline (lokal, tidak masuk git) ───
+facelive/
+voicelive/
+.cache/
+
 # ── 环境 ───────────────────────────────────────────────
 .venv/
 .venv-align/

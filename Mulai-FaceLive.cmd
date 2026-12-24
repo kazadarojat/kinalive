@@ -1,0 +1,35 @@
+@echo off
+rem ============================================================
+rem  Kinalive - FaceLive (Deep-Live-Cam)
+rem  Live face swap realtime -> preview window, capture di OBS.
+rem  Backend: DirectML (RTX 2050 / GPU Direct3D 12 apa pun).
+rem ============================================================
+title Kinalive - FaceLive
+cd /d "%~dp0facelive"
+
+if not exist "C:\ffmpeg\bin\ffmpeg.exe" (
+  echo [X] ffmpeg tidak ditemukan di C:\ffmpeg\bin\ffmpeg.exe
+  pause
+  exit /b 1
+)
+set "PATH=C:\ffmpeg\bin;%~dp0facelive;%PATH%"
+set "PYTHONUTF8=1"
+
+set "PY=%~dp0facelive\venv\Scripts\python.exe"
+if not exist "%PY%" (
+  echo [X] venv facelive belum ada: %PY%
+  pause
+  exit /b 1
+)
+
+rem  --lang id      : UI bahasa Indonesia (locales\id.json)
+rem  --live-resizable: jendela preview bisa diubah ukurannya
+rem  --execution-provider dml : pakai GPU via DirectML
+echo  Wajah referensi Kina: %~dp0assets\local\face\kina_face.png
+"%PY%" run.py --execution-provider dml --lang id --live-resizable %*
+
+set "RC=%errorlevel%"
+echo.
+echo   [exit code %RC%]
+pause
+exit /b %RC%

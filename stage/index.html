@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>数字人 · 组件版 S2</title>
+<title>Kinalive · Host Digital</title>
 <!-- 阿里 ARTC Web SDK(managed_rtc 默认 provider; 客户模式 artc 也用它) -->
 <script src="https://g.alicdn.com/apsara-media-box/imp-web-rtc/7.1.9/aliyun-rtc-sdk.js"></script>
 <style>
@@ -434,18 +434,18 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
 <body>
 <div id="app">
   <div id="top">
-    <span class="logo">数字人 <small>vidu-s2 · 组件版</small></span>
-    <span class="pill" id="phasePill">未连线</span>
+    <span class="logo">Kinalive <small>host digital · Vidu S2</small></span>
+    <span class="pill" id="phasePill">Belum terhubung</span>
     <span class="pill" id="timerPill" style="display:none">0:00</span>
-    <span class="pill" id="speakPill" style="display:none">她在说话…</span>
+    <span class="pill" id="speakPill" style="display:none">Dia sedang bicara…</span>
     <span class="pill" id="voicePill" style="display:none"></span>
-    <span class="pill" id="rndBadge" style="display:none" title="拟人化随机表演运行中 · 点击停止"></span>
-    <span class="pill" id="fxPill" style="cursor:pointer" title="画面右侧「当前执行动作」滚动特效 · 点一下开关">🎬 特效 开</span>
-    <span class="pill" id="statsPill" style="cursor:pointer" title="歌词上方统计条：token / 积分 / 钻石 / 记忆轮数 · 点一下开关">📊 统计 开</span>
+    <span class="pill" id="rndBadge" style="display:none" title="Aksi acak mirip manusia berjalan · klik untuk berhenti"></span>
+    <span class="pill" id="fxPill" style="cursor:pointer" title="sisi kanan layar [aksi yang sedang dijalankan] efek gulir · klik untuk on/off">🎬 Efek ON</span>
+    <span class="pill" id="statsPill" style="cursor:pointer" title="bar statistik di atas lirik: token / kredit / diamond / jumlah giliran memori · klik untuk on/off">📊 Statistik ON</span>
     <span class="sp"></span>
-      <button class="ghost" id="btnSplitFold" title="折叠/展开右栏（视频占满整屏）">⤢ 全屏视频</button>
-    <button class="ghost" id="btnDrawer">⚙ 设置</button>
-    <button class="danger" id="btnStop" style="display:none">挂断</button>
+      <button class="ghost" id="btnSplitFold" title="lipat/bentangkan panel kanan (video penuhi layar)">⤢ Video layar penuh</button>
+    <button class="ghost" id="btnDrawer">⚙ Pengaturan</button>
+    <button class="danger" id="btnStop" style="display:none">Putus</button>
   </div>
 
   <div id="main">
@@ -455,104 +455,104 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
       <div id="statsBar" style="display:none; position:absolute; left:22px; top:calc(50% - 372px);
      z-index:30; pointer-events:none; flex-direction:column; gap:4px; width:204px">
   <div style="background:rgba(6,10,18,.8); border:1px solid rgba(120,150,200,.3); border-left:3px solid #7aa2ff; border-radius:9px; padding:4px 10px; backdrop-filter:blur(6px); font:12px/1.3 'Segoe UI','Microsoft YaHei',sans-serif; color:#cfe0f5">
-    <div style="font-size:10px; letter-spacing:.08em; margin-bottom:2px; color:#8fb0dc; margin-bottom:3px">本场消耗</div>
+    <div style="font-size:10px; letter-spacing:.08em; margin-bottom:2px; color:#8fb0dc; margin-bottom:3px">Pemakaian sesi ini</div>
     <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:1px"><span style="color:#9fb6d4">Token</span>
       <span id="stTokens" style="font-size:16px; font-weight:700; color:#eaf3ff">0</span></div>
-    <div style="display:flex; justify-content:space-between; align-items:baseline"><span style="color:#9fb6d4">积分</span>
+    <div style="display:flex; justify-content:space-between; align-items:baseline"><span style="color:#9fb6d4">kredit</span>
       <span id="stCredits" style="font-size:16px; font-weight:700; color:#eaf3ff">0</span></div>
-    <div id="stCalls" style="font-size:9.5px; color:#7f93ad; text-align:right; margin-top:1px">0 次调用</div>
+    <div id="stCalls" style="font-size:9.5px; color:#7f93ad; text-align:right; margin-top:1px">0  panggilan</div>
   </div>
 
   <div style="background:rgba(6,10,18,.8); border:1px solid rgba(120,150,200,.3); border-left:3px solid #ffc46b; border-radius:9px; padding:4px 10px; backdrop-filter:blur(6px); font:12px/1.3 'Segoe UI','Microsoft YaHei',sans-serif; color:#cfe0f5">
-    <div style="font-size:10px; letter-spacing:.08em; margin-bottom:2px; color:#dcb87f; margin-bottom:3px">本场收到</div>
-    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:1px"><span style="color:#9fb6d4">礼物</span>
+    <div style="font-size:10px; letter-spacing:.08em; margin-bottom:2px; color:#dcb87f; margin-bottom:3px">Diterima sesi ini</div>
+    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:1px"><span style="color:#9fb6d4">Hadiah</span>
       <span id="stGifts" style="font-size:16px; font-weight:700; color:#fff3e0">0</span></div>
-    <div style="display:flex; justify-content:space-between; align-items:baseline"><span style="color:#9fb6d4">约钻石</span>
+    <div style="display:flex; justify-content:space-between; align-items:baseline"><span style="color:#9fb6d4">Kira-kira diamond</span>
       <span id="stDiamonds" style="font-size:16px; font-weight:700; color:#fff3e0">0</span></div>
   </div>
 
   <div style="background:rgba(6,10,18,.8); border:1px solid rgba(120,150,200,.3); border-left:3px solid #7de2b0; border-radius:9px; padding:4px 10px; backdrop-filter:blur(6px); font:12px/1.3 'Segoe UI','Microsoft YaHei',sans-serif; color:#cfe0f5">
-    <div style="font-size:10px; letter-spacing:.08em; margin-bottom:2px; color:#8fd8b8; margin-bottom:3px">本场记忆</div>
-    <div style="display:flex; justify-content:space-between; align-items:baseline"><span style="color:#9fb6d4">还剩</span>
+    <div style="font-size:10px; letter-spacing:.08em; margin-bottom:2px; color:#8fd8b8; margin-bottom:3px">Memori sesi ini</div>
+    <div style="display:flex; justify-content:space-between; align-items:baseline"><span style="color:#9fb6d4">Tersisa</span>
       <span id="stMemory" style="font-size:16px; font-weight:700; color:#eafff6">15/15</span></div>
   </div>
 </div>
 <div id="lyricBox" style="display:none"></div>
   <div id="capOverlay" style="display:none"><div class="capInner"></div></div>
       <div id="mask">
-        <h2>▶ 连线数字人</h2>
-        <div class="cap" id="maskCap">组件版：Vidu 只做渲染推流，LLM / TTS 全在本机。<br>默认平台托管 RTC 频道，无需自备。</div>
+        <h2>▶ Hubungkan host digital</h2>
+        <div class="cap" id="maskCap">versi komponen: Vidu hanya render & streaming, LLM / TTS semua di laptop ini.<br>default: hosting platform RTC channel, tak perlu punya sendiri.</div>
         <div class="maskRow">
-          <button class="primary" id="btnGo" style="font-size:15px; padding:10px 26px">开始连线</button>
-          <button id="btnRec" title="开播时让 Vidu 服务端录播，播完自动下载到本地（建会话时生效）">⏺ 自动录播：关</button>
-          <button id="btnRecFetch" title="手动再拉一次服务端录播（自动等待超时 / 没抓到的时候点一下）">↻ 拉取录播</button>
+          <button class="primary" id="btnGo" style="font-size:15px; padding:10px 26px">Mulai terhubung</button>
+          <button id="btnRec" title="saat mulai, biarkan Vidu server merekam, setelah selesai otomatis diunduh ke lokal (berlaku saat sesi dibuat)">⏺ Rekam otomatis: OFF</button>
+          <button id="btnRecFetch" title="unduh ulang rekaman server secara manual (waktu tunggu otomatis habis / klik saat rekaman tidak tertangkap)">↻ Ambil rekaman</button>
         </div>
       </div>
       <div id="sessLog"></div>
       <div id="cmdFx"></div>
-      <div id="soundHint">🔇 点击画面开启声音</div>
+      <div id="soundHint">🔇 Klik layar untuk menyalakan suara</div>
     </div>
-      <div id="splitter" title="拖动调整右栏宽度 · 双击复位（420px）"></div>
+      <div id="splitter" title="seret untuk atur lebar panel kanan · klik dua kali untuk reset (420px)"></div>
     <div id="rightPanel">
-      <div class="head"><span>字幕 / 事件</span><span class="kbd">Enter 发送 · Esc 关抽屉</span></div>
+      <div class="head"><span>Subtitle / Kejadian</span><span class="kbd">Enter Kirim · Esc tutup laci</span></div>
       <div id="trList"></div>
     </div>
   </div>
 
   <div id="bottom">
-    <input id="txt" placeholder="打字跟她聊…（发送即驱动：type9 → LLM → TTS → 喂流）" autocomplete="off">
-    <button class="primary" id="btnSend">发送</button>
-    <input id="txtCmd" placeholder="直发 Vidu 做动作…（不经 LLM，她默默执行）" autocomplete="off">
-    <button class="cmdsend" id="btnCmdSend" title="直发 type9：Vidu 直接做动作，不经 LLM/TTS，她不出声">🎬 直发</button>
-    <button id="btnItt" title="打断当前播报(type7)">🔇 打断</button>
-    <button id="btnSongs" title="点播歌单：歌曲/音频，点击即播">🎵 点播歌单</button>
-    <button id="btnCmds" title="快捷指令：点击=打字发送，指挥她做动作">🕹 快捷指令</button>
-    <button id="btnRefs" title="参考图：换装 / 拿起指定商品 / 换背景（会话内生效，不额外计费）">🖼 参考图</button>
-        <button id="btnKoubo" title="口播工作台：长文切分 / 分段合成 / 顺序连播">📝 口播</button>
+    <input id="txt" placeholder="ketik untuk ngobrol dengannya… (kirim = jalankan: type9 → LLM → TTS → umpan audio)" autocomplete="off">
+    <button class="primary" id="btnSend">Kirim</button>
+    <input id="txtCmd" placeholder="Kirim langsung Vidu untuk aksi… (tanpa lewat LLM, dia menjalankannya diam-diam)" autocomplete="off">
+    <button class="cmdsend" id="btnCmdSend" title="Kirim langsung type9: Vidu langsung lakukan aksi, tanpa lewat LLM/TTS, dia tidak bersuara">🎬 Kirim langsung</button>
+    <button id="btnItt" title="hentikan ucapan saat ini(type7)">🔇 Hentikan</button>
+    <button id="btnSongs" title="Playlist lagu: lagu/audio, klik langsung putar">🎵 Playlist lagu</button>
+    <button id="btnCmds" title="Perintah cepat: klik=ketik lalu kirim, atur aksinya">🕹 Perintah cepat</button>
+    <button id="btnRefs" title="Gambar referensi: ganti baju / pegang produk tertentu / ganti latar (berlaku dalam sesi, tanpa biaya tambahan)">🖼 Gambar referensi</button>
+        <button id="btnKoubo" title="Studio narasi: pecah teks panjang / sintesis per bagian / putar berurutan">📝 Narasi</button>
   </div>
 </div>
 
 <div id="vpanel">
-  <div class="shead"><span>🎙 音色切换 <span style="color:var(--dim); font-weight:400">点击即热切 · 下句话生效</span></span>
+  <div class="shead"><span>🎙 Ganti suara <span style="color:var(--dim); font-weight:400">klik langsung ganti · berlaku kalimat berikutnya</span></span>
     <button class="ghost" id="btnVoiceX">✕</button></div>
-  <div class="sbar"><button id="btnVoiceRefresh" class="ghost">🔄 刷新列表</button>
-    <span style="color:var(--dim); font-size:12px">TTS = 本机 OmniVoice · 直播中切换不断线</span></div>
-  <div id="voiceList"><div class="empty" style="padding:14px; color:var(--dim)">点开面板自动加载…</div></div>
+  <div class="sbar"><button id="btnVoiceRefresh" class="ghost">🔄 Muat ulang daftar</button>
+    <span style="color:var(--dim); font-size:12px">TTS = lokal OmniVoice · ganti saat live tanpa putus</span></div>
+  <div id="voiceList"><div class="empty" style="padding:14px; color:var(--dim)">buka panel untuk memuat otomatis…</div></div>
 </div>
 
 <div id="cmds">
-  <div class="shead"><span>🕹 快捷指令 <span style="color:var(--dim); font-weight:400">点击 = 直发 Vidu 做动作 · 不经 LLM</span></span>
-    <button class="ghost" id="btnActStop" title="停止当前动作：清空待发队列 + type7 打断正在说的话" style="margin-right:6px">⏹ 停止动作</button>
-    <button class="ghost" id="btnCmdClear" title="只清空待发队列，不打断正在说的话" style="margin-right:6px">🧹 清空</button>
-    <span id="vipBadge" title="本场送过 &gt;99 钻的贵宾"
+  <div class="shead"><span>🕹 Perintah cepat <span style="color:var(--dim); font-weight:400">klik = Kirim langsung Vidu untuk aksi · tanpa lewat LLM</span></span>
+    <button class="ghost" id="btnActStop" title="hentikan aksi saat ini: kosongkan antrean + type7 hentikan ucapan yang berjalan" style="margin-right:6px">⏹ Hentikan aksi</button>
+    <button class="ghost" id="btnCmdClear" title="hanya kosongkan antrean, tidak menghentikan ucapan" style="margin-right:6px">🧹 Kosongkan</button>
+    <span id="vipBadge" title="Pemberi hadiah sesi ini &gt;99 diamond (VIP)"
           style="display:none;margin-right:6px;font-size:12px;color:#DFBE96;border:1px solid #DFBE96;border-radius:10px;padding:1px 7px"></span>
     <button class="ghost" id="btnCmdsX">✕</button></div>
   <div class="sbar" id="cmdsTabs" style="gap:8px">
-    <button class="ghost" id="tabCmds" style="flex:1">🕹 动作</button>
-    <button class="ghost" id="tabChoreo" style="flex:1">🎬 编排</button>
+    <button class="ghost" id="tabCmds" style="flex:1">🕹 Aksi</button>
+    <button class="ghost" id="tabChoreo" style="flex:1">🎬 Koreografi</button>
   </div>
   <div class="sbar" id="autoRow">
     <label style="display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap">
-      <input type="checkbox" id="autoMatchChk"> <span style="font-weight:600">自动匹配</span></label>
+      <input type="checkbox" id="autoMatchChk"> <span style="font-weight:600">Cocokkan otomatis</span></label>
     <select id="autoModeSel" style="display:none">
-      <option value="confirm">确认模式（T2 结果发我确认）</option>
-      <option value="auto">全自动（T2 结果直接做）</option>
+      <option value="confirm">Mode konfirmasi (T2 hasil dikirim untuk saya setujui)</option>
+      <option value="auto">Otomatis penuh (T2 hasil langsung dijalankan)</option>
     </select>
-    <span style="color:var(--dim); font-size:12px">开=弹幕命中指令她自动做 · 关=纯手点</span>
+    <span style="color:var(--dim); font-size:12px">ON=bila komentar cocok perintah, dia langsung aksi · OFF=hanya klik manual</span>
   </div>
   <div class="sbar" id="cmdEditRow">
     <button class="ghost" id="btnCmdEdit" type="button"
-            title="编辑快捷指令：拖拽排序、点 × 隐藏（只改本浏览器的面板，不动动作库）">✏️ 编辑</button>
-    <button class="ghost" id="btnCmdResetAll" type="button" title="全部恢复成出厂顺序">↺ 全部恢复</button>
-    <button class="ghost" id="btnCmdExport" type="button" title="导出自定义配置(复制到剪贴板)">⇩ 导出</button>
-    <button class="ghost" id="btnCmdImport" type="button" title="粘贴配置导入">⇧ 导入</button>
-    <span style="color:var(--dim); font-size:12px" id="cmdEditTip">关 = 点一下即发送</span>
+            title="edit perintah cepat: seret untuk urutkan, klik × sembunyikan (hanya ubah panel browser ini, tidak mengubah pustaka aksi)">✏️ Edit</button>
+    <button class="ghost" id="btnCmdResetAll" type="button" title="kembalikan semua ke urutan awal">↺ Pulihkan semua</button>
+    <button class="ghost" id="btnCmdExport" type="button" title="export konfigurasi kustom(salin ke clipboard)">⇩ Ekspor</button>
+    <button class="ghost" id="btnCmdImport" type="button" title="tempel konfigurasi untuk impor">⇧ Impor</button>
+    <span style="color:var(--dim); font-size:12px" id="cmdEditTip">OFF = klik = langsung kirim</span>
   </div>
 <div id="kbCmdWrap" style="display:none">
     <h4 id="kbCmdHead" style="cursor:pointer;user-select:none;display:flex;align-items:center;gap:6px"
-        title="点一下展开/收起（口播稿生成的动作描述，不是快捷动作）">
-      <span id="kbCmdArrow">▸</span><span>🎬 口播动作</span>
-      <span id="kbCmdHint" style="color:var(--dim);font-weight:400;font-size:11px">默认收起 · 点标题展开</span>
+        title="klik untuk buka/tutup (deskripsi aksi hasil naskah narasi, bukan aksi cepat)">
+      <span id="kbCmdArrow">▸</span><span>🎬 Aksi narasi</span>
+      <span id="kbCmdHint" style="color:var(--dim);font-weight:400;font-size:11px">default tertutup · klik judul untuk buka</span>
     </h4>
     <div class="chips" id="kbCmdChips" style="display:none"></div>
   </div>
@@ -561,21 +561,21 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
 
 <div id="choreo" style="display:none; margin-top:6px">
   <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap">
-    <b style="color:#DFBE96">🎬 固定编排</b>
-    <span id="chState" style="font-size:12px;color:var(--dim)">加载中…</span>
+    <b style="color:#DFBE96">🎬 Koreografi tetap</b>
+    <span id="chState" style="font-size:12px;color:var(--dim)">Memuat…</span>
     <span style="flex:1"></span>
-    <button class="ghost" id="chStart">▶ 开始</button>
-    <button class="ghost" id="chStop">⏹ 停止</button>
-    <button class="ghost" id="chX" title="收起编排，回到动作列表">✕ 收起</button>
+    <button class="ghost" id="chStart">▶ Mulai</button>
+    <button class="ghost" id="chStop">⏹ Berhenti</button>
+    <button class="ghost" id="chX" title="tutup koreografi, kembali ke daftar aksi">✕ tutup</button>
   </div>
   <div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;
        color:var(--dim);margin-bottom:8px">
-    <label style="white-space:nowrap">组内 <input type="number" id="chStepGap" min="0.5" step="0.5"
-       value="2" style="width:52px"> 秒</label>
-    <label style="white-space:nowrap">组间 <input type="number" id="chGroupGap" min="1" step="1"
-       value="15" style="width:52px"> 秒</label>
-    <label style="white-space:nowrap">顺序 <select id="chOrder" style="width:78px">
-      <option value="random">随机</option><option value="order">按顺序</option>
+    <label style="white-space:nowrap">dalam grup <input type="number" id="chStepGap" min="0.5" step="0.5"
+       value="2" style="width:52px">  detik</label>
+    <label style="white-space:nowrap">antar grup <input type="number" id="chGroupGap" min="1" step="1"
+       value="15" style="width:52px">  detik</label>
+    <label style="white-space:nowrap">Urutan <select id="chOrder" style="width:78px">
+      <option value="random">Acak</option><option value="order">Berurutan</option>
     </select></label>
   </div>
   <div id="chGroups" style="display:flex;flex-direction:column;gap:8px"></div>
@@ -583,47 +583,47 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
 
   <div style="background:rgba(10,16,26,.6);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:10px">
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
-      <b style="color:#DFBE96;font-size:12px">🎯 从现有动作挑选</b>
+      <b style="color:#DFBE96;font-size:12px">🎯 Pilih dari aksi yang ada</b>
       <select id="chPickSrc" style="flex:1;min-width:130px"></select>
-      <span style="font-size:11px;color:var(--dim)">加到</span>
+      <span style="font-size:11px;color:var(--dim)">Tambahkan ke</span>
       <select id="chPickDst" style="flex:1;min-width:110px"></select>
     </div>
     <div class="chips" id="chPickChips" style="max-height:132px;overflow:auto"></div>
     <div style="font-size:11px;color:var(--dim);margin-top:4px">
-      点一下动作 → 直接加到"加到"里选的目标；选「新组（草稿）」则追加到下方文本框。
+      klik aksi → langsung ditambahkan ke "Tambahkan ke" yang dipilih; pilih [Grup baru (draf)] maka ditambahkan ke kotak teks di bawah.
     </div>
   </div>
 
   <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
-    <input type="text" id="chName" placeholder="新组名，例：招牌三连" style="flex:1">
-    <button class="ghost" id="chAdd">＋ 添加组</button>
+    <input type="text" id="chName" placeholder="nama grup baru, mis.: jurus andalan" style="flex:1">
+    <button class="ghost" id="chAdd">＋ Tambah grup</button>
   </div>
-  <textarea id="chSteps" placeholder="每行一条动作命令（顺序执行），例：&#10;双马尾&#10;凑近看弹幕&#10;歪头笑" style="width:100%;height:88px;background:#0d1526;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font:13px/1.5 inherit"></textarea>
+  <textarea id="chSteps" placeholder="satu perintah aksi per baris (dijalankan berurutan), mis.: &#10;twintail&#10;dekat ke kamera lihat komentar&#10;miringkan kepala sambil senyum" style="width:100%;height:88px;background:#0d1526;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font:13px/1.5 inherit"></textarea>
   <div style="display:flex;gap:6px;margin-top:8px">
-    <button class="ghost" id="chSave">💾 保存</button>
-    <span class="hint" style="color:var(--dim);font-size:12px">改完记得保存；运行时按保存后的内容走</span>
+    <button class="ghost" id="chSave">💾 Simpan</button>
+    <span class="hint" style="color:var(--dim);font-size:12px">jangan lupa simpan setelah diubah; saat berjalan pakai isi yang tersimpan</span>
   </div>
 </div>
 </div>
 
 <div id="koubo">
-  <div class="shead"><span>📝 口播工作台 <span style="color:var(--dim); font-weight:400">切分 · 合成 · 连播</span></span>
+  <div class="shead"><span>📝 Studio narasi <span style="color:var(--dim); font-weight:400">Pecah · Sintesis · Putar semua</span></span>
     <button class="ghost" id="btnKouboX">✕</button></div>
   <div class="sbar">
-    <textarea id="kbText" placeholder="粘贴长文（会自动按标点切分，英文/数字/百分比/URL 不会被切断）"></textarea>
+    <textarea id="kbText" placeholder="tempel teks panjang (otomatis dipecah per tanda baca, huruf Latin/angka/persen/URL tidak ikut terpotong)"></textarea>
   </div>
   <div class="sbar">
-    <label style="color:var(--dim);font-size:12px">每段字数
+    <label style="color:var(--dim);font-size:12px">Karakter per bagian
       <input id="kbMax" type="number" min="20" max="200" value="60" style="width:64px;background:#0d1526;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:3px"></label>
-    <button class="ghost" id="kbSplit">切分</button>
-    <button class="ghost" id="kbTtsAll" title="按顺序合成所有还没音频的段">⚡ 合成全部</button>
-    <button class="ghost" id="kbActionsAll">生成全部动作</button>
-    <button class="ghost" id="kbPlayAll">▶ 连播</button>
-    <button class="ghost" id="kbStop">■ 停止</button>
-    <label style="color:var(--dim);font-size:12px">间隔(0=无缝)
+    <button class="ghost" id="kbSplit">Pecah</button>
+    <button class="ghost" id="kbTtsAll" title="sintesis berurutan semua bagian yang belum ada audio">⚡ Sintesis semua</button>
+    <button class="ghost" id="kbActionsAll">Buat aksi untuk semua</button>
+    <button class="ghost" id="kbPlayAll">▶ Putar semua</button>
+    <button class="ghost" id="kbStop">■ Berhenti</button>
+    <label style="color:var(--dim);font-size:12px">Jeda(0=tanpa jeda)
       <input id="kbGap" type="number" min="0" max="5" step="0.1" value="0" style="width:56px;background:#0d1526;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:3px">s</label>
   </div>
-  <div class="sbar" id="kbStatus" style="color:var(--dim);font-size:12px">未切分</div>
+  <div class="sbar" id="kbStatus" style="color:var(--dim);font-size:12px">Belum dipecah</div>
   <div id="kbList"></div>
 </div>
 
@@ -632,189 +632,189 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
 <!-- 🖼 参考图面板(2026-10-17 接入 type=11 prompt_operation): 换装 / 拿起指定商品 / 换背景。
      三条铁律: ①成功无回执(数秒内画面自己变) ②换装别传 kind、图里不能有人脸 ③切换前先还原并等 15~20s -->
 <div id="refs">
-  <div class="shead"><span>🖼 参考图 <span style="color:var(--dim); font-weight:400">换装 · 拿起商品 · 换背景（会话内生效）</span></span>
+  <div class="shead"><span>🖼 Gambar referensi <span style="color:var(--dim); font-weight:400">ganti baju · pegang produk · ganti latar (berlaku dalam sesi)</span></span>
     <button class="ghost" id="btnRefsX">✕</button></div>
   <div class="sbar">
     <input type="file" id="refFile" accept="image/*" style="display:none">
-    <button id="btnRefPick">📂 选参考图</button>
-    <span id="refName" style="color:var(--dim); font-size:12px; flex:1">未选择</span>
+    <button id="btnRefPick">📂 Pilih gambar referensi</button>
+    <span id="refName" style="color:var(--dim); font-size:12px; flex:1">Belum dipilih</span>
   </div>
   <div class="sbar">
-    <input type="text" id="refUri" placeholder="或粘贴 ssupload:?id=… 短链 / https 图片地址">
+    <input type="text" id="refUri" placeholder="atau tempel ssupload:?id=… tautan pendek / https URL gambar">
   </div>
   <div class="sbar">
-    <input type="text" id="refText" placeholder="user_text 描述（很关键，如「让数字人手持这把团扇」）">
+    <input type="text" id="refText" placeholder="user_text deskripsi (sangat penting, mis.[biarkan host memegang kipas ini])">
   </div>
   <div class="sbar">
-    <button id="btnRefObj" title="kind=object：手持物">📦 拿起这个商品</button>
-    <button id="btnRefDress" title="换装：不传 kind（实测更稳），图里不能有人脸">👗 换上这身衣服</button>
-    <button id="btnRefBg" title="kind=background：换背景">🌆 换这个背景</button>
-    <button id="btnRefClear" title="op_type=remove：还原">↩ 还原</button>
+    <button id="btnRefObj" title="kind=object: benda di tangan">📦 Pegang produk ini</button>
+    <button id="btnRefDress" title="ganti baju: jangan kirim kind (lebih stabil saat diuji), gambar tidak boleh berisi wajah">👗 Pakai baju ini</button>
+    <button id="btnRefBg" title="kind=background: ganti latar">🌆 Ganti ke latar ini</button>
+    <button id="btnRefClear" title="op_type=remove: Pulihkan">↩ Pulihkan</button>
   </div>
-  <div class="sbar"><span id="refState" style="color:var(--dim); font-size:12px">当前：无</span></div>
+  <div class="sbar"><span id="refState" style="color:var(--dim); font-size:12px">Saat ini: tidak ada</span></div>
   <div id="refThumb"><div class="hint">
-    选一张图 → 点对应按钮即可（<b>数秒内画面自己变，没有回执</b>）。<br>
-    · 商品图/服装图<b>不要带人脸</b>（带脸会被当成"主体"贴进画面）<br>
-    · 换装<b>别用 garment</b>（本版实测会叠出另一个人），用"👗 换上这身衣服"这条<br>
-    · 已有参考图挂着时，新切换会先自动<b>还原并等 16 秒</b>（不先撤掉新图常静默不生效）
+    pilih satu gambar → lalu klik tombol yang sesuai (<b>layar berubah sendiri dalam beberapa detik, tanpa balasan konfirmasi</b>).<br>
+    · foto produk/foto pakaian <b>jangan ada wajah</b> (wajah akan dianggap sebagai "subjek" lalu ditempel ke layar)<br>
+    · ganti baju <b>jangan pakai garment</b> (di versi ini teruji memunculkan orang kedua), pakai tombol "👗 Pakai baju ini"<br>
+    · bila gambar referensi lama masih aktif, pergantian baru otomatis<b>memulihkan lalu menunggu 16  detik</b> (tanpa mencabut dulu, gambar baru sering diam-diam gagal)
   </div></div>
 </div>
 
 <div id="songs">
-  <div class="shead"><span>🎵 点播歌单 <span id="songCount" style="color:var(--dim); font-weight:400"></span></span>
-    <button class="ghost" id="btnStopSong" title="立刻打断当前播放(唱歌/朗读都会停)">⏹ 停止演唱</button>
+  <div class="shead"><span>🎵 Playlist lagu <span id="songCount" style="color:var(--dim); font-weight:400"></span></span>
+    <button class="ghost" id="btnStopSong" title="hentikan pemutaran sekarang(nyanyi/baca pun ikut berhenti)">⏹ Stop nyanyi</button>
     <button class="ghost" id="btnSongsX">✕</button></div>
   <div class="sbar">
-    <button id="btnPickFiles">📂 选歌曲文件</button>
-    <button id="btnPickDir" title="浏览器里选一个文件夹, 里面的歌全部上传">🗂 选整个文件夹</button>
-    <button id="btnImportFolder" class="primary" title="服务端直接从本机路径拷贝, 秒导">📥 导入本机文件夹</button>
-    <input type="text" id="songLocalPath" placeholder="本机歌曲文件夹路径, 如 D:\我的歌曲">
-    <button id="btnSongRefresh" title="刷新列表">🔄</button>
+    <button id="btnPickFiles">📂 Pilih file lagu</button>
+    <button id="btnPickDir" title="pilih folder di browser, semua lagu di dalamnya diunggah">🗂 Pilih seluruh folder</button>
+    <button id="btnImportFolder" class="primary" title="server menyalin langsung dari path lokal, instan">📥 Impor folder lokal</button>
+    <input type="text" id="songLocalPath" placeholder="path folder lagu lokal, mis. D:\Lagu Saya">
+    <button id="btnSongRefresh" title="Muat ulang daftar">🔄</button>
   </div>
   <div class="sbar">
-    <input type="text" id="songFilter" placeholder="🔍 搜歌名…（点击歌名=播放 · ✎=带字幕播 · ×=删除）" style="width:100%">
+    <input type="text" id="songFilter" placeholder="🔍 cari judul lagu… (klik judul=putar · ✎=putar + subtitle · ×=hapus)" style="width:100%">
   </div>
-  <div id="songGrid"><div class="empty">加载中…</div></div>
+  <div id="songGrid"><div class="empty">Memuat…</div></div>
   <input type="file" id="songFiles" multiple accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.webm" style="display:none">
   <input type="file" id="songDir" webkitdirectory multiple style="display:none">
 </div>
 
 <div id="drawer">
-  <div class="dhead"><span>⚙ 设置（保存后下次连线生效；音色即时生效）</span><button class="ghost" id="btnDrawerX">✕</button></div>
+  <div class="dhead"><span>⚙ Pengaturan (berlaku saat koneksi berikutnya setelah disimpan; suara berlaku langsung)</span><button class="ghost" id="btnDrawerX">✕</button></div>
   <div id="dbody">
-    <div class="sect"><h3>会话</h3>
-      <div class="row"><label>模型</label>
-        <select id="s_model"><option value="vidu-s2">vidu-s2（灰度最新）</option><option value="vidu-s1">vidu-s1（稳定）</option></select></div>
-      <div class="row"><label>RTC 模式</label>
-        <select id="s_rtcmode"><option value="managed">managed 平台托管（推荐）</option><option value="customer">customer 自备频道</option></select></div>
-      <div class="row"><label>托管 provider</label>
-        <select id="s_mprovider"><option value="artc">artc 阿里</option><option value="trtc">trtc 腾讯</option></select></div>
-      <div class="row"><label>自备 provider</label>
-        <select id="s_cprovider"><option value="artc">artc 阿里</option><option value="trtc">trtc 腾讯</option></select></div>
-      <div class="row"><label>形象 avatar_id</label><input type="text" id="s_avatar_id" placeholder="留空用配置里的 image_uri"></div>
-      <div class="row"><label>形象图片</label><input type="file" id="s_img" accept=".png,.jpg,.jpeg,.webp" style="color:var(--dim)">
-        <span class="hint">换图后需重新连线；单人照 ≤50MB</span></div>
-      <div class="row"><label>开场白</label><input type="text" id="s_greeting" placeholder="连线就绪后她先说这句（可空）"></div>
-      <div class="row"><label>闲置挂断(s)</label><input type="number" id="s_idle" min="60" step="30">
-        <label>单场上限(s)</label><input type="number" id="s_maxdur" min="120" step="60"></div>
+    <div class="sect"><h3>Sesi</h3>
+      <div class="row"><label>Model</label>
+        <select id="s_model"><option value="vidu-s2">vidu-s2 (terbaru/canary)</option><option value="vidu-s1">vidu-s1 (stabil)</option></select></div>
+      <div class="row"><label>Mode RTC</label>
+        <select id="s_rtcmode"><option value="managed">managed (hosting platform, disarankan)</option><option value="customer">customer (channel sendiri)</option></select></div>
+      <div class="row"><label>Hosting provider</label>
+        <select id="s_mprovider"><option value="artc">artc (Alibaba)</option><option value="trtc">trtc (Tencent)</option></select></div>
+      <div class="row"><label>Provider sendiri</label>
+        <select id="s_cprovider"><option value="artc">artc (Alibaba)</option><option value="trtc">trtc (Tencent)</option></select></div>
+      <div class="row"><label>Avatar avatar_id</label><input type="text" id="s_avatar_id" placeholder="kosongkan = pakai image_uri"></div>
+      <div class="row"><label>Gambar avatar</label><input type="file" id="s_img" accept=".png,.jpg,.jpeg,.webp" style="color:var(--dim)">
+        <span class="hint">ganti gambar lalu hubungkan ulang; foto satu orang ≤50MB</span></div>
+      <div class="row"><label>Sapaan pembuka</label><input type="text" id="s_greeting" placeholder="kalimat pertama setelah terhubung (boleh kosong)"></div>
+      <div class="row"><label>Putus saat idle(s)</label><input type="number" id="s_idle" min="60" step="30">
+        <label>Batas sesi(s)</label><input type="number" id="s_maxdur" min="120" step="60"></div>
     </div>
 
-    <div class="sect"><h3>声音（本机 OmniVoice）</h3>
-      <div class="row"><label>音色预设</label><select id="s_voice"></select>
-        <button id="btnVoiceRefresh" class="ghost">刷新</button>
-        <button id="btnPreview" class="ghost">▶ 试听</button></div>
-      <div class="row"><label>试听文本</label><input type="text" id="s_prevtxt" data-auto="1" value="你好呀，这是我的声音，今天也要开心哦。"></div>
-      <div class="row"><label>喂流帧长(ms)</label><input type="number" id="s_chunk" min="20" max="1000" step="20">
-        <label>输出按句 type10</label><input type="checkbox" id="s_persent" class="chk"></div>
-      <div class="hint">音色库目录（与语音桥同源，design.json / ref_audio+omnivoice.txt）见 config.json 的 tts.voices_dir。</div>
+    <div class="sect"><h3>Suara (lokal OmniVoice)</h3>
+      <div class="row"><label>Preset suara</label><select id="s_voice"></select>
+        <button id="btnVoiceRefresh" class="ghost">Muat ulang</button>
+        <button id="btnPreview" class="ghost">▶ Coba dengar</button></div>
+      <div class="row"><label>Teks uji dengar</label><input type="text" id="s_prevtxt" data-auto="1" value="Halo, ini suaraku, semoga hari ini menyenangkan ya."></div>
+      <div class="row"><label>Panjang frame umpan(ms)</label><input type="number" id="s_chunk" min="20" max="1000" step="20">
+        <label>Keluaran per kalimat type10</label><input type="checkbox" id="s_persent" class="chk"></div>
+      <div class="hint">Direktori bank suara (sama dengan bridge TTS, design.json / ref_audio+omnivoice.txt)ada di config.json pada tts.voices_dir.</div>
     </div>
 
-    <div class="sect"><h3>⭐ 专属会员（进场自动欢迎）</h3>
-      <div class="row"><input type="text" id="ptNick" placeholder="抖音昵称（要精确）" style="width:130px">
-        <input type="text" id="ptAlias" placeholder="称呼（可空）" style="width:100px">
-        <button id="btnPtAdd" class="ghost">＋ 添加</button></div>
-      <div class="row"><input type="text" id="ptNote" placeholder="备注，例：老观众，爱听老歌" style="flex:1">
-        <button id="btnPtTest" class="ghost">🔊 测试欢迎</button></div>
+    <div class="sect"><h3>⭐ Member khusus (sambut otomatis saat masuk)</h3>
+      <div class="row"><input type="text" id="ptNick" placeholder="nickname TikTok/Douyin (harus persis)" style="width:130px">
+        <input type="text" id="ptAlias" placeholder="Sapaan (boleh kosong)" style="width:100px">
+        <button id="btnPtAdd" class="ghost">＋ Tambah</button></div>
+      <div class="row"><input type="text" id="ptNote" placeholder="Catatan, mis.: penonton lama, suka lagu lawas" style="flex:1">
+        <button id="btnPtTest" class="ghost">🔊 Tes sambutan</button></div>
       <div id="ptList" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px"></div>
-      <div class="hint">名单存 data/patrons.json；朗读器只在名单内昵称进场时通知桥（不转发全部进场）。</div>
+      <div class="hint">Daftar disimpan di data/patrons.json; pembaca hanya memberi tahu bridge saat nickname di daftar masuk (tidak meneruskan semua yang masuk).</div>
     </div>
 
-    <div class="sect"><h3>🎭 人设（多套并存 · personas/ 目录）</h3>
-      <div class="row"><label>当前人设</label>
+    <div class="sect"><h3>🎭 Persona (banyak set sekaligus · personas/ folder)</h3>
+      <div class="row"><label>Persona aktif</label>
         <select id="s_persona" style="flex:1"></select>
-        <button id="btnPersonaApply" class="ghost">应用</button>
-        <button id="btnPersonaReload" class="ghost">刷新</button></div>
-      <div class="row"><button id="btnPersonaSave" class="ghost">💾 把下面文本框保存到当前人设</button></div>
-      <div class="hint" id="personaHint">切换后下一条回复生效；对话记忆会清空。</div>
+        <button id="btnPersonaApply" class="ghost">Terapkan</button>
+        <button id="btnPersonaReload" class="ghost">Muat ulang</button></div>
+      <div class="row"><button id="btnPersonaSave" class="ghost">💾 Simpan kotak teks di bawah ke persona aktif</button></div>
+      <div class="hint" id="personaHint">berlaku mulai balasan berikutnya; memori percakapan dikosongkan.</div>
     </div>
 
-    <div class="sect"><h3>LLM（OpenAI 兼容 · 默认 DeepSeek）</h3>
+    <div class="sect"><h3>LLM (OpenAI kompatibel · default DeepSeek)</h3>
       <div class="row"><label>base_url</label><input type="text" id="s_llm_base"></div>
       <div class="row"><label>model</label><input type="text" id="s_llm_model"></div>
-      <div class="row"><label>key 文件</label><input type="text" id="s_llm_keyfile" placeholder="留空 = 环境变量 DEEPSEEK_API_KEY"></div>
+      <div class="row"><label>key file</label><input type="text" id="s_llm_keyfile" placeholder="kosongkan = env var DEEPSEEK_API_KEY"></div>
       <div class="row"><label>temperature</label><input type="number" id="s_llm_temp" step="0.1" min="0" max="2">
         <label>max_tokens</label><input type="number" id="s_llm_maxtok" min="50" step="50"></div>
-      <div class="row"><label>人设 system<span id="llmSysHint" style="color:var(--dim);font-weight:400"></span></label></div>
+      <div class="row"><label>Persona system<span id="llmSysHint" style="color:var(--dim);font-weight:400"></span></label></div>
       <textarea id="s_llm_sys"></textarea>
-      <div class="row"><button id="btnLlmReset" class="ghost">清空对话记忆</button></div>
+      <div class="row"><button id="btnLlmReset" class="ghost">Kosongkan memori percakapan</button></div>
     </div>
 
-    <div class="sect"><h3>自备 RTC 凭证（customer 模式）</h3>
+    <div class="sect"><h3>Sendiri RTC Kredensial (customer Mode)</h3>
       <div class="row"><label>ARTC AppID</label><input type="text" id="s_artc_id"></div>
-      <div class="row"><label>ARTC AppKey</label><input type="text" id="s_artc_key" placeholder="已配置（要改才填）"></div>
-      <div class="row"><label>token 形态</label>
-        <select id="s_artc_shape"><option value="authinfo_b64">HMAC Base64 Token（新版应用·默认）</option><option value="concat_json">sha256+JSON 信封（官方 quickstart·老应用）</option><option value="raw">sha256 裸 hex</option></select></div>
+      <div class="row"><label>ARTC AppKey</label><input type="text" id="s_artc_key" placeholder="sudah diatur (isi hanya jika mau ganti)"></div>
+      <div class="row"><label>token Format</label>
+        <select id="s_artc_shape"><option value="authinfo_b64">HMAC Base64 Token (aplikasi baru·default)</option><option value="concat_json">sha256+JSON amplop (resmi quickstart·aplikasi lama)</option><option value="raw">sha256 mentah hex</option></select></div>
       <div class="row"><label>TRTC AppID</label><input type="text" id="s_trtc_id"></div>
-      <div class="row"><label>TRTC Key</label><input type="text" id="s_trtc_key" placeholder="已配置（要改才填）"></div>
+      <div class="row"><label>TRTC Key</label><input type="text" id="s_trtc_key" placeholder="sudah diatur (isi hanya jika mau ganti)"></div>
     </div>
 
-    <div class="sect"><h3>动作库（运行时动作匹配）</h3>
-      <div class="row"><label>启用</label><input type="checkbox" id="s_act_en" class="chk"></div>
-      <div class="row"><label>动作库</label><select id="s_act_lib"><option value="0">0 = 平台默认库</option></select>
-        <button id="btnActRefresh" class="ghost">刷新</button></div>
-      <div class="row"><label>新建库</label><input type="text" id="s_act_libname" placeholder="库名 1~50 字">
-        <button id="btnActNew">创建</button></div>
-      <div class="row"><label>加动作</label><input type="text" id="s_act_aname" placeholder="动作名 1~20 字" style="flex:.5">
-        <input type="text" id="s_act_adesc" placeholder="动作描述 5~500 字，如：双手向镜头挥手打招呼">
-        <button id="btnActAdd">添加</button></div>
+    <div class="sect"><h3>Pustaka aksi (pencocokan aksi saat berjalan)</h3>
+      <div class="row"><label>Aktifkan</label><input type="checkbox" id="s_act_en" class="chk"></div>
+      <div class="row"><label>Pustaka aksi</label><select id="s_act_lib"><option value="0">0 = pustaka default platform</option></select>
+        <button id="btnActRefresh" class="ghost">Muat ulang</button></div>
+      <div class="row"><label>Buat pustaka</label><input type="text" id="s_act_libname" placeholder="Nama pustaka 1~50  karakter">
+        <button id="btnActNew">Buat</button></div>
+      <div class="row"><label>Tambah aksi</label><input type="text" id="s_act_aname" placeholder="Nama aksi 1~20  karakter" style="flex:.5">
+        <input type="text" id="s_act_adesc" placeholder="Deskripsi aksi 5~500  karakter, mis.: kedua tangan melambai ke kamera">
+        <button id="btnActAdd">Tambah</button></div>
     </div>
 
-    <div class="sect"><h3>资产库（形象 · Vidu 平台）</h3>
+    <div class="sect"><h3>Pustaka aset (Avatar · Vidu Platform)</h3>
       <div class="row">
-        <button id="btnAvList" class="ghost">🔄 拉取账号资产</button>
+        <button id="btnAvList" class="ghost">🔄 Ambil aset akun</button>
         <input type="file" id="avFile" accept="image/png,image/jpeg,image/webp" style="display:none">
-        <button id="btnAvUpload" class="ghost">⬆ 传图建形象</button>
+        <button id="btnAvUpload" class="ghost">⬆ Unggah gambar buat avatar</button>
       </div>
       <div id="avList" style="display:flex; flex-direction:column; gap:6px; max-height:230px; overflow-y:auto"></div>
-      <div class="hint">资产 = 上传图片在 Vidu 平台注册的形象，跨会话复用（图片建的资产平台 90 天后自动删）。点「启用」后**下次连线**生效；名称旁 ● = 当前正在用。</div>
+      <div class="hint">Aset = gambar yang diunggah di Vidu Vidu terdaftar sebagai avatar, dipakai ulang antar sesi (aset dari gambar di platform 90  hari lalu dihapus otomatis).klik[Aktifkan] lalu**koneksi berikutnya**berlaku; di samping nama ● = sedang dipakai.</div>
     </div>
 
-    <div class="sect"><h3>Vidu API Key（额度用完换号）</h3>
-      <div class="row"><label>当前生效</label><span id="viduKeyNow" style="color:var(--dim)">—</span></div>
-      <div class="row"><label>备用列表</label>
-        <select id="s_vidu_keys"><option value="">（空 · 先「拉取」）</option></select>
-        <button id="btnKeyList" class="ghost">拉取</button></div>
+    <div class="sect"><h3>Vidu API Key (ganti akun saat kuota habis)</h3>
+      <div class="row"><label>Aktif sekarang</label><span id="viduKeyNow" style="color:var(--dim)">—</span></div>
+      <div class="row"><label>Daftar cadangan</label>
+        <select id="s_vidu_keys"><option value=""> ((kosong · dulu[Ambil])</option></select>
+        <button id="btnKeyList" class="ghost">Ambil</button></div>
       <div class="row">
-        <button id="btnKeyUse" class="ghost">启用选中</button>
-        <button id="btnKeyDel" class="ghost">🗑 删除选中</button>
+        <button id="btnKeyUse" class="ghost">Pakai yang dipilih</button>
+        <button id="btnKeyDel" class="ghost">🗑 Hapus yang dipilih</button>
       </div>
-      <div class="row"><label>新 Key</label><input type="password" id="s_vidu_new" placeholder="vda_…" autocomplete="off">
-        <button id="btnKeyAddUse" class="ghost">存并启用</button>
-        <button id="btnKeyAdd" class="ghost">仅存备用</button></div>
-      <div class="hint">切换后**下一次连线**生效（进行中的会话不受影响）；换完点上方「查询」验证新 key 余额。key 只存本机 config.json，页面永远只见尾 8 位。</div>
+      <div class="row"><label>Baru Key</label><input type="password" id="s_vidu_new" placeholder="vda_…" autocomplete="off">
+        <button id="btnKeyAddUse" class="ghost">Simpan & pakai</button>
+        <button id="btnKeyAdd" class="ghost">Simpan cadangan saja</button></div>
+      <div class="hint">Setelah ganti**koneksi berikutnya**berlaku (sesi yang berjalan tidak terganggu); setelah ganti klik[Cek]untuk cek key saldo.key hanya disimpan lokal config.json, halaman hanya menampilkan 8 digit terakhir.</div>
     </div>
 
-    <div class="sect"><h3>画面内字幕层（推流可见）</h3>
-      <div class="row"><label>显示</label><input type="checkbox" id="s_cap_on" class="chk"></div>
-      <div class="row"><label>往下偏移(px)</label><input type="number" id="s_cap_off" min="0" max="600" step="4" style="width:90px"></div>
-      <div class="row"><label>显示行数</label><input type="number" id="s_cap_lines" min="1" max="4" step="1" style="width:90px"></div>
-      <div class="row"><label>字号(px)</label><input type="number" id="s_cap_font" min="10" max="40" step="1" style="width:90px"></div>
-      <div class="row"><label>静默淡出(秒)</label><input type="number" id="s_cap_fade" min="3" max="600" step="1" style="width:90px"></div>
-      <div class="row"><label>显示事件</label><input type="checkbox" id="s_cap_sys" class="chk"></div>
-      <div class="row"><label>隐私打码（会话ID）</label><input type="checkbox" id="s_cap_mask" class="chk"></div>
-      <div class="row"><label>阴影强度（歌词+字幕）</label>
+    <div class="sect"><h3>Lapisan subtitle di layar (terlihat di stream)</h3>
+      <div class="row"><label>Tampilkan</label><input type="checkbox" id="s_cap_on" class="chk"></div>
+      <div class="row"><label>Geser ke bawah(px)</label><input type="number" id="s_cap_off" min="0" max="600" step="4" style="width:90px"></div>
+      <div class="row"><label>Jumlah baris</label><input type="number" id="s_cap_lines" min="1" max="4" step="1" style="width:90px"></div>
+      <div class="row"><label>Ukuran font(px)</label><input type="number" id="s_cap_font" min="10" max="40" step="1" style="width:90px"></div>
+      <div class="row"><label>Memudar saat diam( detik)</label><input type="number" id="s_cap_fade" min="3" max="600" step="1" style="width:90px"></div>
+      <div class="row"><label>Tampilkan kejadian</label><input type="checkbox" id="s_cap_sys" class="chk"></div>
+      <div class="row"><label>Samarkan privasi (SesiID)</label><input type="checkbox" id="s_cap_mask" class="chk"></div>
+      <div class="row"><label>Kekuatan bayangan (lirik+Subtitle)</label>
         <select id="s_shadow">
-          <option value="none">无（最干净）</option>
-          <option value="light">淡（推荐）</option>
-          <option value="medium">中</option>
-          <option value="strong">浓（旧样式）</option>
+          <option value="none">tidak ada (paling bersih)</option>
+          <option value="light">Ringan (disarankan)</option>
+          <option value="medium">Sedang</option>
+          <option value="strong">Pekat (gaya lama)</option>
         </select></div>
-      <div class="hint">位置以歌词层为基准再往下 N px（默认 200，即 <code>calc(50% + 200px)</code>），水平居中、带阴影；矮窗口自动减行数（防被裁）。<br><b>隐私打码</b>默认开：<b>只作用于画面层</b>（和连线时的遮罩提示）——场次ID / 推流端UID / 频道ID 显示成 ***；<b>右侧面板保留原始 ID</b> 便于排查。点「保存设置」即时生效，不用刷新。</div>
+      <div class="hint">posisi diukur dari lapisan lirik lalu turun N px (default 200, yaitu <code>calc(50% + 200px)</code>), di tengah horizontal, dengan bayangan; jendela pendek otomatis kurangi baris (agar tidak terpotong).<br><b>Samarkan privasi</b>default aktif: <b>hanya berlaku di lapisan layar</b> (dan teks overlay saat koneksi)——ID sesiID / UID pengirim streamUID / channelID ditampilkan sebagai ***; <b>panel kanan tetap menampilkan ID</b> untuk memudahkan debug.klik[Simpan Pengaturan]langsung berlaku, tanpa muat ulang.</div>
     </div>
 
-    <div class="sect"><h3>弹幕主播模式</h3>
-      <div class="row"><label>播报间隔(秒)</label>
+    <div class="sect"><h3>Mode host komentar</h3>
+      <div class="row"><label>Jeda pembacaan( detik)</label>
         <input type="number" id="s_dan_interval" min="3" max="300" step="1" style="width:90px"></div>
-      <div class="row"><label>VIP 间隔(秒)</label>
+      <div class="row"><label>VIP Jeda( detik)</label>
         <input type="number" id="s_dan_vip_interval" min="1" max="300" step="1" style="width:90px"></div>
-      <div class="hint"><b>优先级：歌曲 &gt; 打字聊天 &gt; 弹幕</b>——歌在播时弹幕和聊天回复都排队，等歌放完（或点「⏹ 停止演唱」）才继续。<br>节奏：每 N 秒挑<b>最新一条</b>弹幕 → 复读 → LLM <b>完整回答</b>喂给数字人 → <b>说完才轮到下一条</b>（中间弹幕被顶掉，不积压）。<br><b>送礼观众的弹幕优先插队</b>，但同样遵守自己的 VIP 间隔（默认 5 秒）；仍不打断歌曲。点「保存设置」即时生效。</div>
+      <div class="hint"><b>Prioritas: lagu &gt; obrolan ketik &gt; komentar</b>——saat lagu diputar, komentar & balasan mengantre, tunggu lagu selesai (atau klik[⏹ Stop nyanyi])baru lanjut.<br>Ritme: setiap N  detik ambil<b>yang terbaru</b>komentar → dibacakan ulang → LLM <b>jawaban lengkap</b>diumpankan ke host → <b>selesai bicara baru lanjut berikutnya</b> (komentar di sela digantikan, tidak menumpuk).<br><b>komentar pemberi hadiah didahulukan</b>, tapi tetap ikut jeda VIP Jeda (default 5  detik); tetap tidak memotong lagu.klik[Simpan Pengaturan]langsung berlaku.</div>
     </div>
 
-    <div class="sect"><h3>其他</h3>
-      <div class="row"><label>积分余额</label><span id="creditsView" style="color:var(--dim)">—</span>
-        <button id="btnCredits" class="ghost">查询</button>
-        <button id="btnSave" class="primary">保存设置</button></div>
-      <div class="hint">计费口径：组件版按 1 积分/秒；余额 &lt;45 积分无法发起会话。</div>
+    <div class="sect"><h3>Lainnya</h3>
+      <div class="row"><label>Saldo kredit</label><span id="creditsView" style="color:var(--dim)">—</span>
+        <button id="btnCredits" class="ghost">Cek</button>
+        <button id="btnSave" class="primary">Simpan Pengaturan</button></div>
+      <div class="hint">Aturan biaya: versi komponen  1 kredit/ detik; saldo &lt;45  kredit tidak cukup untuk memulai sesi.</div>
     </div>
   </div>
 </div>
@@ -827,11 +827,11 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
 const $ = id => document.getElementById(id);
 /* 2026-10-17: 页面脚本任何未捕获错误都显式提示 —— 之前一个 TDZ 报错让"连线按钮没反应"且完全静默 */
 window.addEventListener("error", e => {
-  try { toast("页面脚本出错: " + (e.message || e), true); } catch(_) {}
+  try { toast("Kesalahan skrip halaman: " + (e.message || e), true); } catch(_) {}
   try { console.error("[stage error]", e.message, e.filename + ":" + e.lineno); } catch(_) {}
 });
 window.addEventListener("unhandledrejection", e => {
-  try { const r = e.reason; let dump = ""; try { dump = JSON.stringify(r); } catch(_e) { dump = String(r); } const msg = (r && (r.message || r.msg || r.errorMessage || r.error)) || dump || String(r); const where = (r && r.stack) ? String(r.stack).split("\n").slice(1, 3).join(" | ") : ""; console.error("[page] 未处理的异步异常:", dump, r); window.__lastAsyncErr = dump; const _st = String((r && r.stack) || "") + " " + dump; if (/inpage\.js|TronWeb|TronLink|wallet must has/i.test(_st)) { console.warn("[page] 忽略第三方插件异常(钱包类扩展):", dump); } else toast("页面异步出错: " + String(msg).slice(0, 140) + (where ? "  ← " + where : ""), true); } catch(_e2) {}
+  try { const r = e.reason; let dump = ""; try { dump = JSON.stringify(r); } catch(_e) { dump = String(r); } const msg = (r && (r.message || r.msg || r.errorMessage || r.error)) || dump || String(r); const where = (r && r.stack) ? String(r.stack).split("\n").slice(1, 3).join(" | ") : ""; console.error("[page] async error tak tertangani:", dump, r); window.__lastAsyncErr = dump; const _st = String((r && r.stack) || "") + " " + dump; if (/inpage\.js|TronWeb|TronLink|wallet must has/i.test(_st)) { console.warn("[page] abaikan error ekstensi pihak ketiga(ekstensi dompet):", dump); } else toast("Error async halaman: " + String(msg).slice(0, 140) + (where ? "  ← " + where : ""), true); } catch(_e2) {}
 });
 const state = {liveId:null, rtc:null, joined:false, engine:null, rtcKind:"", since:0,
                pollTimer:null, timerTimer:null, startedAt:0, phase:"idle"};
@@ -858,7 +858,7 @@ function trAdd(role, text, key){
   // 弹幕行已经自带【弹幕】前缀, 不要再套 "我 " (会读成"我 【弹幕】xxx", 也别扭)
   if (role === "user" && !text.startsWith("【弹幕")){ d.textContent = "我 " + text; }
   else if (role === "dh"){
-    const b = document.createElement("b"); b.textContent = "她 ";
+    const b = document.createElement("b"); b.textContent = "Dia ";
     d.append(b, document.createTextNode(text));
   } else { d.textContent = text; }
   const list = $("trList");
@@ -893,7 +893,7 @@ function sessAdd(text){
 function maskId(s){
   if (!capCfg.maskIds) return s;
   return String(s == null ? "" : s)
-    .replace(/live-video-push-[0-9\-]+/gi, "推流端")
+    .replace(/live-video-push-[0-9\-]+/gi, "UID pengirim stream")
     .replace(/live_id=\S+/gi, "live_id=***")
     .replace(/\b(uid|channel_id|room_id|app_id|avatar_id|trtc_id|artc_id)=[0-9A-Za-z\-_]+/gi, "$1=***")
     .replace(/\b\d{12,}\b/g, "***");
@@ -1035,10 +1035,10 @@ function renderRec(){
   b.classList.toggle("on", recOn);
   b.setAttribute("aria-pressed", recOn ? "true" : "false");
   // 文案也直接给出结论, 不让人从"开/关"里猜; 圆点在 CSS 里(开=白色实心, 关=空心灰)
-  b.textContent = recOn ? "录播：已开启" : "录播：已关闭";
+  b.textContent = recOn ? "Rekaman: aktif" : "Rekaman: nonaktif";
   b.title = recOn
-    ? "已开启：下次连线开播会自动录像，播完自动下载到本地 · 再点关闭"
-    : "已关闭：点一下开启，开播时让 Vidu 服务端录播并自动下载（建会话时生效）";
+    ? "aktif: saat mulai, sesi berikutnya direkam otomatis, setelah selesai otomatis diunduh ke lokal · klik lagi untuk matikan"
+    : "nonaktif: klik untuk nyalakan, saat mulai, biarkan Vidu server merekam lalu auto-download (berlaku saat sesi dibuat)";
 }
 async function loadRec(){
   try{ const d = await api("/api/record"); recOn = !!d.enabled; renderRec(); }catch(e){ /* 旧桥没有这个接口: 静默 */ }
@@ -1048,8 +1048,8 @@ async function toggleRec(){
   try{
     const d = await api("/api/record", {method:"POST", body:JSON.stringify({enabled: !recOn})});
     recOn = !!d.enabled; renderRec();
-    toast(recOn ? "录播已开启 · 下次连线开播时生效" : "录播已关闭 · 下次连线起不再录");
-  }catch(e){ toast("切换录播失败: " + (e.message||e), true); }
+    toast(recOn ? "Rekaman diaktifkan · berlaku saat mulai di koneksi berikutnya" : "Rekaman dimatikan · mulai koneksi berikutnya tidak merekam lagi");
+  }catch(e){ toast("Gagal ubah setelan rekaman: " + (e.message||e), true); }
   finally{ if (b) b.disabled = false; }
 }
 $("btnRec") && $("btnRec").addEventListener("click", toggleRec);
@@ -1057,9 +1057,9 @@ async function fetchRec(){
   const b = $("btnRecFetch"); if (b) b.disabled = true;
   try{
     const d = await api("/api/record/fetch", {method:"POST", body:JSON.stringify({})});
-    if (d && d.ok) toast("⏺ 开始拉取录播（场次 " + d.live_id + "）");
-    else toast("拉取失败：" + ((d && d.error) || "未知"), true);
-  }catch(e){ toast("拉取失败: " + (e.message||e), true); }
+    if (d && d.ok) toast("⏺ Mulai mengambil rekaman (ID sesi " + d.live_id + ")");
+    else toast("Gagal mengambil: " + ((d && d.error) || "tidak diketahui"), true);
+  }catch(e){ toast("Gagal mengambil: " + (e.message||e), true); }
   finally{ if (b) b.disabled = false; }
 }
 $("btnRecFetch") && $("btnRecFetch").addEventListener("click", fetchRec);
@@ -1069,19 +1069,19 @@ async function start(){
   if (state.busy) return;
   state.busy = true;
   $("btnGo").disabled = true;
-  $("maskCap").textContent = "正在创建会话…";
+  $("maskCap").textContent = "Sedang membuat sesi…";
   try{
     const res = await api("/api/live/start", {method:"POST", body:JSON.stringify({})});
     state.liveId = res.live_id;
     state.rtc = res.rtc;
     state.startedAt = Date.now();
     $("btnStop").style.display = "";
-    $("maskCap").textContent = "已建会话 " + maskId(res.live_id) + " · RTC=" + res.rtc.provider + "（" + (res.rtc.source==="managed"?"托管":"自备") + "）";
+    $("maskCap").textContent = "Sesi dibuat " + maskId(res.live_id) + " · RTC=" + res.rtc.provider + " (" + (res.rtc.source==="managed"?"Hosting":"Sendiri") + ")";
     await joinRtc(res.rtc);
   }catch(e){
-    $("maskCap").textContent = "连线失败：" + (e.message || e);
+    $("maskCap").textContent = "Gagal terhubung: " + (e.message || e);
     $("btnGo").disabled = false;
-    toast("连线失败: " + (e.message||e), true);
+    toast("Gagal terhubung: " + (e.message||e), true);
   }finally{
     state.busy = false;
   }
@@ -1092,33 +1092,33 @@ function loadScript(src, timeoutMs){
     if (document.querySelector(`script[src="${src}"]`)) return res();
     const s = document.createElement("script");
     s.src = src; s.onload = res;
-    s.onerror = ()=>rej(new Error("SDK 加载失败: " + src));
+    s.onerror = ()=>rej(new Error("SDK Gagal memuat: " + src));
     document.head.appendChild(s);
-    setTimeout(()=>rej(new Error("SDK 加载超时")), timeoutMs||20000);
+    setTimeout(()=>rej(new Error("SDK Muat ulang habis waktu")), timeoutMs||20000);
   });
 }
 
 async function joinRtc(rtc){
   if (rtc.provider === "trtc") return joinTrtc(rtc);
-  if (rtc.provider === "agora"){ toast("v1 暂未接 Agora SDK，请在设置里改用 artc/trtc", true); return; }
+  if (rtc.provider === "agora"){ toast("v1 belum didukung Agora SDK, ganti ke mode artc/trtc", true); return; }
   return joinArtc(rtc);
 }
 
 async function joinArtc(rtc){
-  if (!window.AliRtcEngine){ toast("AliRTC SDK 未加载（g.alicdn.com 可达性？）", true); return; }
+  if (!window.AliRtcEngine){ toast("AliRTC SDK belum termuat (g.alicdn.com koneksi ke server?)", true); return; }
   let supported;
   try{ supported = await window.AliRtcEngine.isSupported(); }
   catch(e){ supported = {support:true}; }
-  if (supported && supported.support === false){ toast("当前浏览器不支持 AliRTC: " + (supported.reason||""), true); return; }
+  if (supported && supported.support === false){ toast("Browser ini tidak mendukung AliRTC: " + (supported.reason||""), true); return; }
   try{ window.AliRtcEngine.setLogLevel(0); }catch(e){}
   const engine = window.AliRtcEngine.getInstance();
   state.engine = engine; state.rtcKind = "artc";
   engine.on("remoteUserOnLineNotify", uid=>{
-    trAdd("sys", "数字人推流端已上线: " + uid);
+    trAdd("sys", "Pengirim stream host sudah online: " + uid);
     setTimeout(()=>bindView(uid), 400);
     setTimeout(()=>bindView(uid), 2200);
   });
-  engine.on("remoteUserOffLineNotify", uid=>trAdd("sys", "推流端离线: " + uid));
+  engine.on("remoteUserOffLineNotify", uid=>trAdd("sys", "Pengirim stream offline: " + uid));
   engine.on("videoSubscribeStateChanged", (uid, o, n)=>{ trAdd("srv", "video_state uid="+uid+" "+o+"→"+n); bindView(uid); });
   engine.on("connectionStateChange", (cur, old)=>trAdd("srv", "RTC: "+old+"→"+cur));
   engine.on("bye", code=>trAdd("sys", "RTC bye code="+code));
@@ -1134,7 +1134,7 @@ async function joinArtc(rtc){
   try{ await call("setDefaultPublishLocalVideoStream", false); }catch(e){}
   try{ await call("setDefaultSubscribeAllRemoteAudioStreams", true); }catch(e){}
   try{ await call("setDefaultSubscribeAllRemoteVideoStreams", true); }catch(e){}
-  $("maskCap").textContent = "RTC 入会中(" + rtc.provider + ") · 频道 " + maskId(rtc.channel_id) + " …";
+  $("maskCap").textContent = "RTC Sedang masuk channel(" + rtc.provider + ") · channel " + maskId(rtc.channel_id) + " …";
   // 2026-10-20: F5 后重连时, 服务端上一场的频道成员可能还没彻底掉线 → join 会 reject,
   // 以前没兜住就弹「页面异步出错」。这里重试一次并给可读提示。
   let _joined = false, _lastErr = null;
@@ -1144,18 +1144,18 @@ async function joinArtc(rtc){
       _joined = true;
     }catch(err){
       _lastErr = err;
-      console.warn("[rtc] joinChannel 第 " + attempt + " 次失败:", err);
+      console.warn("[rtc] joinChannel  " + attempt + "  gagal:", err);
       if (attempt === 1) await new Promise(r => setTimeout(r, 1500));
     }
   }
   if (!_joined){
-    const msg = (_lastErr && (_lastErr.message || _lastErr.code || String(_lastErr))) || "未知错误";
-    $("maskCap").textContent = "RTC 入会失败（已重试）：" + msg;
-    toast("RTC 入会失败（已重试一次）：" + msg + " · 再点一次「开始连线」即可", true);
+    const msg = (_lastErr && (_lastErr.message || _lastErr.code || String(_lastErr))) || "error tak diketahui";
+    $("maskCap").textContent = "RTC Gagal masuk channel (sudah dicoba ulang): " + msg;
+    toast("RTC Gagal masuk channel (sudah dicoba ulang sekali): " + msg + " · klik sekali lagi[Mulai terhubung]saja", true);
     return;
   }
   state.joined = true;
-  trAdd("sys", "已入 RTC 频道 " + rtc.channel_id + "，等她推流…");
+  trAdd("sys", "Sudah masuk RTC channel " + rtc.channel_id + ", menunggu stream-nya…");
   $("mask").style.display = "none";
   showAvatarStill(false);
   startTimers();
@@ -1163,25 +1163,25 @@ async function joinArtc(rtc){
 
 async function joinTrtc(rtc){
   await loadScript("https://web.sdk.qcloud.com/trtc/webrtc/v5/dist/trtc.js");
-  if (!window.TRTC){ toast("TRTC SDK 未就绪", true); return; }
+  if (!window.TRTC){ toast("TRTC SDK belum siap", true); return; }
   const client = TRTC.create();
   state.engine = client; state.rtcKind = "trtc";
-  client.on(TRTC.EVENT.REMOTE_USER_ENTER, e=>trAdd("sys", "推流端进入: " + e.userId));
-  client.on(TRTC.EVENT.REMOTE_USER_EXIT, e=>trAdd("sys", "推流端离开: " + e.userId));
-  client.on(TRTC.EVENT.ERROR, e=>trAdd("sys", "TRTC 错误: " + (e.message||e)));
+  client.on(TRTC.EVENT.REMOTE_USER_ENTER, e=>trAdd("sys", "Pengirim stream masuk: " + e.userId));
+  client.on(TRTC.EVENT.REMOTE_USER_EXIT, e=>trAdd("sys", "Pengirim stream keluar: " + e.userId));
+  client.on(TRTC.EVENT.ERROR, e=>trAdd("sys", "TRTC Error: " + (e.message||e)));
   client.on(TRTC.EVENT.REMOTE_VIDEO_AVAILABLE, async e=>{
     try{
       $("video").style.display = "none";
       await client.startRemoteVideo({userId:e.userId, streamType:e.streamType,
         view: $("video").parentElement, option:{fillMode:"contain"}});
       tryPlay();
-    }catch(err){ trAdd("sys", "订阅远端视频失败: " + (err.message||err)); }
+    }catch(err){ trAdd("sys", "Gagal langganan video remote: " + (err.message||err)); }
   });
-  $("maskCap").textContent = "TRTC 入会中 · 房间 " + maskId(rtc.channel_id) + " …";
+  $("maskCap").textContent = "TRTC Sedang masuk channel · ruang " + maskId(rtc.channel_id) + " …";
   await client.enterRoom({strRoomId: rtc.channel_id, scene:"rtc",
     sdkAppId: Number(rtc.app_id), userId: rtc.user_id, userSig: rtc.token});
   state.joined = true;
-  trAdd("sys", "已进 TRTC 房间 " + rtc.channel_id);
+  trAdd("sys", "Sudah masuk TRTC ruang " + rtc.channel_id);
   $("mask").style.display = "none";
   showAvatarStill(false);
   startTimers();
@@ -1232,14 +1232,14 @@ let FX_ON = (_fxq === "0") ? false : ((_fxq === "1") ? true : (localStorage.getI
 function fxApply(){
   const box = $("cmdFx"), pill = $("fxPill");
   if (box) box.style.display = FX_ON ? "" : "none";
-  if (pill) pill.textContent = FX_ON ? "🎬 特效 开" : "🎬 特效 关";
+  if (pill) pill.textContent = FX_ON ? "🎬 Efek ON" : "🎬 Efek OFF";
   if (!FX_ON) cmdFxClear();
 }
 function fxToggle(){
   FX_ON = !FX_ON;
   try { localStorage.setItem("s2s.stage.cmdFx", FX_ON ? "1" : "0"); } catch(e){}
   fxApply();
-  toast(FX_ON ? "动作特效已开（画面右侧滚动条）" : "动作特效已关（画面右侧不再显示）");
+  toast(FX_ON ? "Efek aksi dinyalakan (ticker di sisi kanan)" : "Efek aksi dimatikan (sisi kanan tidak ditampilkan lagi)");
 }
 $("fxPill").addEventListener("click", fxToggle);
 const fxRows = new Map();     // ts → {el, born, kind, hit, idx}  (增量维护, 消散动画不被打断)
@@ -1446,12 +1446,12 @@ function cmdFxClear(){
   try {
     const lg = document.createElement("div");
     lg.id = "fxLegend";
-    lg.innerHTML = '<b>🧪 演示模式 · 图例</b><br>'
-      + '🌸 <b style="color:#DFBE96;border:1px solid rgba(238,160,140,.45);border-radius:6px;padding:0 4px">沙金牌</b> = 刚执行的动作(2.6s 后也消散)<br>'
-      + '🧐 = 已提取成指令, 等你点确认<br>'
-      + '🙅 + 横线 = 红线拒绝(脱衣/色情等)<br>'
-      + '<span style="color:#8b9bb0">灰色小字</span> = 被拦下: 冷却中 / 该动作刚做过<br>'
-      + '<span style="color:#93a7c0">普通小字</span> = 历史指令, 正在化粒子消散';
+    lg.innerHTML = '<b>🧪 Mode demo · Legenda</b><br>'
+      + '🌸 <b style="color:#DFBE96;border:1px solid rgba(238,160,140,.45);border-radius:6px;padding:0 4px">kartu pasir</b> = aksi yang baru dijalankan(2.6s  lalu hilang)<br>'
+      + '🧐 = sudah jadi perintah, menunggu konfirmasi<br>'
+      + '🙅 + garis = ditolak (garis merah)(buka baju/konten dewasa)<br>'
+      + '<span style="color:#8b9bb0">teks kecil abu-abu</span> = ditahan: masih cooldown / aksi baru saja dilakukan<br>'
+      + '<span style="color:#93a7c0">teks kecil biasa</span> = perintah lama, sedang memudar jadi partikel';
     const wrap = $("videoWrap");
     if (wrap) wrap.appendChild(lg);
   } catch(e){}
@@ -1475,7 +1475,7 @@ function cmdFxClear(){
     if (it.kind === "fire") last = it;          // 只有真正执行(fire)才高亮+礼花
     cmdFxRender({recent, last});
   }, 2400);
-  setTimeout(()=>toast("🎬 特效演示中(?fxdemo=1): 每 2.4 秒一条, 命中的那条放大 + 小礼花"), 700);
+  setTimeout(()=>toast("🎬 Demo efek(?fxdemo=1): setiap 2.4  detik sekali, yang kena membesar + konfeti kecil"), 700);
 })();
 
 /* ───────── 轮询状态/字幕 ───────── */
@@ -1485,7 +1485,7 @@ let STATS_ON = (localStorage.getItem("s2s.stage.stats") !== "0");
 function statsApply(){
   const bar = $("statsBar"), pill = $("statsPill");
   if (bar) bar.style.display = STATS_ON ? "flex" : "none";
-  if (pill){ pill.textContent = STATS_ON ? "📊 统计 开" : "📊 统计 关";
+  if (pill){ pill.textContent = STATS_ON ? "📊 Statistik ON" : "📊 Statistik OFF";
              pill.style.opacity = STATS_ON ? "1" : ".55"; }
 }
 
@@ -1545,13 +1545,13 @@ function renderStats(st){
   if (el("stTokens")) stSetNum("stTokens", "tokens", tk.total, "");
   if (el("stCredits")) stSetNum("stCredits", "credits", cr.spent, "");
   if (el("stCalls")) el("stCalls").textContent =
-    `${stFmt(tk.calls)} 次调用 · 提示${stFmt(tk.prompt)} / 生成${stFmt(tk.completion)}`;
-  if (el("stGifts")) stSetNum("stGifts", "gifts", s.gifts, " 份");
+    `${stFmt(tk.calls)}  panggilan · Prompt${stFmt(tk.prompt)} / hasilkan${stFmt(tk.completion)}`;
+  if (el("stGifts")) stSetNum("stGifts", "gifts", s.gifts, "  buah");
   if (el("stDiamonds")) stSetNum("stDiamonds", "diamonds", s.diamonds, "");
   if (el("stMemory")){
     const total = mem.total || 15;
     const left = Math.max(0, total - (mem.used || 0));
-    stSetNum("stMemory", "memLeft", left, "/" + total + " 轮");
+    stSetNum("stMemory", "memLeft", left, "/" + total + "  giliran");
   }
 
 }
@@ -1578,7 +1578,7 @@ function statsInitDrag(){
   el.style.pointerEvents = "auto";
   el.style.cursor = "grab";
   el.style.userSelect = "none";
-  el.title = "可以拖动到我想要的任意位置（双击复位）";
+  el.title = "bisa diseret ke posisi mana pun (klik dua kali untuk reset)";
 
   let sx = 0, sy = 0, ox = 0, oy = 0, dragging = false;
   el.addEventListener("pointerdown", (ev)=>{
@@ -1621,7 +1621,7 @@ function statsInitDrag(){
   el.addEventListener("dblclick", ()=>{
     try{ localStorage.removeItem(STATS_POS_KEY); }catch(e){}
     statsApplyPos();
-    toast("统计面板位置已复位");
+    toast("Posisi panel statistik direset");
   });
   window.addEventListener("resize", ()=>{ statsApplyPos(); });
 }
@@ -1644,9 +1644,9 @@ function renderVipBadge(st){
   const list = (v && v.list) || [];
   if (!list.length){ el.style.display = "none"; return; }
   el.style.display = "";
-  el.textContent = "⭐ 贵宾 " + list.length + (list[0] ? " · " + list[0].nick : "");
-  el.title = "本场贵宾（最近达标在前）：\n" +
-    list.map(x => `${x.nick} · ${x.spent}钻 · ${x.count}次 · ${x.ago_s}s前`).join("\n");
+  el.textContent = "⭐ VIP " + list.length + (list[0] ? " · " + list[0].nick : "");
+  el.title = "VIP sesi ini (yang terbaru di atas): \n" +
+    list.map(x => `${x.nick} · ${x.spent} diamond · ${x.count}x · ${x.ago_s}s lalu`).join("\n");
 }
 
 async function poll(){
@@ -1657,8 +1657,8 @@ async function poll(){
     renderStats(st);
     const pill = $("phasePill");
     pill.className = "pill " + (st.active ? "live" : (st.error ? "err" : ""));
-    pill.textContent = st.active ? (st.mode === "managed" ? "直播中 · 托管RTC" : "直播中 · 自备RTC")
-                     : (st.phase === "creating" ? "会话创建中…" : (st.error ? "错误" : "未连线"));
+    pill.textContent = st.active ? (st.mode === "managed" ? "Live · HostingRTC" : "Live · SendiriRTC")
+                     : (st.phase === "creating" ? "Membuat sesi…" : (st.error ? "Error" : "Belum terhubung"));
     if (st.record && st.record.enabled && st.active) pill.textContent += " · ⏺";   // 本场在录
     $("speakPill").style.display = st.speaking ? "" : "none";
     // ⏺ 录播进度(2026-10-23): 封盘→下载→完成 各提示一次(由桥端 _fetch_recording 驱动)
@@ -1669,13 +1669,13 @@ async function poll(){
       //   本场是否在录只体现在顶栏 pill 的 " · ⏺" 上。
       if (rs !== recState){
         recState = rs;
-        if (rs === "downloading") toast("⏺ 录播封盘完成，开始下载…");
-        else if (rs === "done") toast("⏺ 录播已保存：" + ((st.record.files || []).map(f => f.name).join("、") || ""));
-        else if (rs === "error") toast("⏺ 录播失败：" + (st.record.error || "未知"), true);
-        else if (rs === "empty") toast("⏺ 服务端没有产出录播文件", true);
+        if (rs === "downloading") toast("⏺ Rekaman selesai ditutup, mulai mengunduh…");
+        else if (rs === "done") toast("⏺ Rekaman tersimpan: " + ((st.record.files || []).map(f => f.name).join(", ") || ""));
+        else if (rs === "error") toast("⏺ Rekaman gagal: " + (st.record.error || "tidak diketahui"), true);
+        else if (rs === "empty") toast("⏺ Server tidak menghasilkan file rekaman", true);
       }
     }
-    if (st.speaking_text) $("speakPill").textContent = "她在说: " + st.speaking_text.slice(0, 18) + "…";
+    if (st.speaking_text) $("speakPill").textContent = "Dia bilang: " + st.speaking_text.slice(0, 18) + "…";
     // 点播高亮镜像: speaking_text = "[文件] xxx"
     const np = (st.speaking && st.speaking_text || "").startsWith("[文件] ") ? st.speaking_text.slice(5) : null;
     if (np !== songPlaying){ songPlaying = np; if ($("songs").classList.contains("open")) renderSongs(); }
@@ -1713,13 +1713,13 @@ async function poll(){
     if (!st.active && state.liveId){
       // 会话结束
       const end = st.ended || {};
-      trAdd("sys", "会话已结束(" + (end.reason||st.phase) + ")" +
-        (end.billed_seconds != null ? ` · 计费 ${end.billed_seconds}s` : "") +
-        (end.credits_cost != null ? ` · ${end.credits_cost} 积分` : ""));
+      trAdd("sys", "Sesi berakhir(" + (end.reason||st.phase) + ")" +
+        (end.billed_seconds != null ? ` · tagihan ${end.billed_seconds}s` : "") +
+        (end.credits_cost != null ? ` · ${end.credits_cost} kredit` : ""));
       resetUi();
     }
     if (st.error && st.phase === "idle" && !state.liveId){
-      pill.className = "pill err"; pill.textContent = "错误";
+      pill.className = "pill err"; pill.textContent = "Error";
     }
   }catch(e){ /* 网络抖动忽略, 下一轮再试 */ }
 }
@@ -1729,7 +1729,7 @@ function resetUi(){
   $("btnStop").style.display = "none";
   $("mask").style.display = "";
   showAvatarStill(true);
-  $("maskCap").textContent = "已结束。点「开始连线」重新开一场。";
+  $("maskCap").textContent = "Sudah berakhir.klik[Mulai terhubung]mulai sesi baru.";
   $("btnGo").disabled = false;
   $("timerPill").style.display = "none";
   leaveRtc();
@@ -1738,13 +1738,13 @@ function resetUi(){
 /* ───────── 发送 / 打断 / 点播 ───────── */
 async function sendChatText(t){
   if (!t) return false;
-  if (!state.liveId){ toast("先连线再聊", true); return false; }
+  if (!state.liveId){ toast("hubungkan dulu baru ngobrol", true); return false; }
   try{ await api("/api/chat", {method:"POST", body:JSON.stringify({content:t})}); return true; }
-  catch(e){ toast("发送失败: " + (e.message||e), true); return false; }
+  catch(e){ toast("Gagal kirim: " + (e.message||e), true); return false; }
 }
 async function sendCmdText(t, silent){
   if (!t) return false;
-  if (!state.liveId){ toast("先连线再聊天", true); return false; }
+  if (!state.liveId){ toast("hubungkan dulu baru chat", true); return false; }
   try{
     const r = await api("/api/cmd", {method:"POST", body:JSON.stringify({text:t, silent:!!silent})});
     /* 2026-10-16: 动作指令最小间隔(song_action_gap_s 唱歌中 / action_gap_s 其余)。
@@ -1752,7 +1752,7 @@ async function sendCmdText(t, silent){
        2026-10-17: silent=true(随机表演) → 桥侧不写字幕流/不亮特效/不计 Top10。 */
     return (r && r.deferred) ? "deferred" : "sent";
   }
-  catch(e){ toast("指令失败: " + (e.message||e), true); return false; }
+  catch(e){ toast("Gagal kirim perintah: " + (e.message||e), true); return false; }
 }
 /* 让某条动作的 chip 闪一下: sent=金色(真发出) / merged=琥珀(被合并, 没真发)。
    随机表演和手动点击共用 → 面板上"哪条在动"始终看得见。 */
@@ -1776,7 +1776,7 @@ function flashChip(cmd, r){
 async function sendChat(){
   const t = $("txt").value.trim();
   if (!t) return;
-  if (!state.liveId){ toast("先连线再聊", true); return; }
+  if (!state.liveId){ toast("hubungkan dulu baru ngobrol", true); return; }
   $("txt").value = "";
   await sendChatText(t);
 }
@@ -1789,11 +1789,11 @@ $("txt").addEventListener("keydown", e=>{ if (e.key === "Enter") sendChat(); });
 async function sendCmd(){
   const t = $("txtCmd").value.trim();
   if (!t) return;
-  if (!state.liveId){ toast("先连线再发指令", true); return; }
+  if (!state.liveId){ toast("hubungkan dulu baru kirim perintah", true); return; }
   $("txtCmd").value = "";
   const r = await sendCmdText(t);
-  if (r === "sent") toast("已直发 Vidu ✓");
-  else if (r === "deferred") toast("唱歌中 · 已合并到最新一条", true);
+  if (r === "sent") toast("Terkirim langsung ke Vidu ✓");
+  else if (r === "deferred") toast("sedang nyanyi · digabung ke yang terbaru", true);
 }
 $("btnCmdSend").addEventListener("click", sendCmd);
 $("txtCmd").addEventListener("keydown", e=>{ if (e.key === "Enter") sendCmd(); });
@@ -1876,7 +1876,7 @@ const RND = {
     localStorage.setItem("s2s.stage.rndBias", this.bias);
   }catch(e){} },
   weight(rank){ return this.bias === "flat" ? 1 : (this.bias === "soft" ? 1/Math.sqrt(rank) : 1/rank); },
-  biasName(){ return this.bias === "flat" ? "均等" : (this.bias === "soft" ? "中等偏好" : "越前越常出"); },
+  biasName(){ return this.bias === "flat" ? "Merata" : (this.bias === "soft" ? "Preferensi sedang" : "Makin depan makin sering"); },
   pick(){                     // 加权抽取(排名从 1 开始); 上一次那条直接剔出候选 → 绝不连着做同一条
     const all = this.pool; if (!all.length) return "";
     const pool = (all.length > 1 && this.last) ? all.filter(c => c !== this.last) : all;
@@ -1892,21 +1892,21 @@ const RND = {
   async fire(){
     const cmd = this.pick(); if (!cmd) return;
     const r = await sendCmdText(cmd, true);      // silent: 不写字幕/不亮特效/不计 Top10(用户 2026-10-17)
-    if (r === false){ this.stop(); toast("随机表演已停（未连线或发送失败）", true); return; }
+    if (r === false){ this.stop(); toast("Aksi acak berhenti (belum terhubung atau gagal kirim)", true); return; }
     flashChip(cmd, r);
     this.nextAt = Date.now() + this.every * 1000;
     this.sync();
   },
   start(){
     if (this.on) return;
-    if (!state.liveId){ toast("先连线再开随机表演", true); return; }
-    if (!this.pool.length){ toast("拟人化动作列表为空", true); return; }
+    if (!state.liveId){ toast("hubungkan dulu baru mulai aksi acak", true); return; }
+    if (!this.pool.length){ toast("Daftar aksi mirip manusia kosong", true); return; }
     this.on = true; this.last = ""; this.nextAt = Date.now() + this.every * 1000;
     this.timer = setInterval(()=>{ this.nextAt = Date.now() + this.every * 1000; this.fire(); },
                              this.every * 1000);
     this.tick = setInterval(()=>this.sync(), 500);
     this.sync();
-    trAdd("sys", `🎲 随机表演开始：每 ${this.every}s 从拟人化动作(${this.pool.length} 条)里挑一条 · 权重=${this.biasName()}`);
+    trAdd("sys", `🎲 Aksi acak mulai: setiap ${this.every}s dari aksi mirip manusia(${this.pool.length}  item) pilih satu · bobot=${this.biasName()}`);
   },
   stop(){
     if (!this.on) return;
@@ -1915,7 +1915,7 @@ const RND = {
     if (this.tick) clearInterval(this.tick);
     this.timer = this.tick = null;
     this.sync();
-    trAdd("sys", "🎲 随机表演已停");
+    trAdd("sys", "🎲 Aksi acak berhenti");
   },
   sync(){
     const btn = $("rndBtn"), sel = $("rndEvery"), bs = $("rndBias"), badge = $("rndBadge");
@@ -1924,13 +1924,13 @@ const RND = {
     const left = Math.max(0, Math.ceil((this.nextAt - Date.now()) / 1000));
     if (btn){
       btn.classList.toggle("on", this.on);
-      btn.textContent = this.on ? `⏹ 随机中 · ${left}s` : "🎲 随机表演";
-      btn.title = this.on ? "点击停止随机表演"
-                          : `按「${this.biasName()}」的权重, 从本组里随机挑一条执行`;
+      btn.textContent = this.on ? `⏹ Acak jalan · ${left}s` : "🎲 Aksi acak";
+      btn.title = this.on ? "klik untuk hentikan aksi acak"
+                          : `dengan[${this.biasName()}] bobot, pilih acak satu aksi dari grup ini`;
     }
     if (badge){
       badge.style.display = this.on ? "" : "none";
-      if (this.on) badge.textContent = `🎲 随机表演 ${this.every}s · 下一个 ${left}s ✕`;
+      if (this.on) badge.textContent = `🎲 Aksi acak ${this.every}s · berikutnya ${left}s ✕`;
     }
   },
 };
@@ -1943,14 +1943,14 @@ $("rndBadge").addEventListener("click", ()=> RND.stop());   // 顶栏指示条�
 // 🏷 英文动作 id → 极短中文标签(2026-10-20 用户要求: 手动加的动作改成一两个字, 直播时一眼找到)
 // 只改**显示名**, 发送给 Vidu 的仍是原 id(cmd 不变)。本地在编辑模式下双击 chip 还能再改自己的。
 const CMD_LABELS = {
-  fingerHeart: "比心", okSign: "OK", palmFistGreeting: "抱拳", pawPose: "猫爪",
-  rabbitPose: "兔耳", threeFingerSalute: "三指", doubleV: "双V", rockOn: "摇滚",
-  "hand-over-heart": "捂心", "vulcan salute": "瓦肯", "peace sign": "剪刀手",
-  thumbsUp: "点赞", thumbsup: "点赞", clap: "鼓掌", wave: "挥手", salute: "敬礼",
-  shrug: "耸肩", think: "思考", namaste: "合十", fist: "握拳", pointUp: "指上",
-  heartHands: "比心手", fingerGun: "手枪手", micDrop: "丢麦", dab: "Dab", ok: "OK",
-  smile: "微笑", wink: "眨眼", nod: "点头", shakeHead: "摇头", laugh: "笑",
-  cry: "哭", surprise: "惊讶", shy: "害羞", angry: "生气", dance: "跳舞",
+  fingerHeart: "jari hati", okSign: "OK", palmFistGreeting: "salam tinju", pawPose: "cakar kucing",
+  rabbitPose: "telinga kelinci", threeFingerSalute: "tiga jari", doubleV: "Ganda V", rockOn: "rock",
+  "hand-over-heart": "tangan di dada", "vulcan salute": "vulcan", "peace sign": "tanda peace",
+  thumbsUp: "jempol", thumbsup: "jempol", clap: "tepuk tangan", wave: "lambai", salute: "hormat",
+  shrug: "angkat bahu", think: "berpikir", namaste: "namaste", fist: "kepal", pointUp: "tunjuk atas",
+  heartHands: "tangan jari hati", fingerGun: "tangan pistol", micDrop: "lempar mic", dab: "Dab", ok: "OK",
+  smile: "senyum", wink: "kedip", nod: "angguk", shakeHead: "geleng", laugh: "tertawa",
+  cry: "menangis", surprise: "kaget", shy: "malu", angry: "marah", dance: "menari",
 };
 const CMD_EDITS = (()=>{ try{ return JSON.parse(localStorage.getItem("s2s.stage.cmdEdits") || "{}") || {}; }catch(e){ return {}; } })();
 let CMD_EDIT = false;
@@ -1972,22 +1972,22 @@ function cmdStats(){
 function cmdFlashSaved(){
   const t = $("cmdEditTip"); if (!t) return;
   const st = cmdStats();
-  const txt = (st.groups ? `已自动保存 ✓ 自定义 ${st.groups} 组 · 隐藏 ${st.removed} · 新增/移入 ${st.added} · 改序 ${st.reordered} 组`
-                         : "已自动保存 ✓（无自定义）");
+  const txt = (st.groups ? `Tersimpan otomatis ✓ kustom ${st.groups} grup · sembunyikan ${st.removed} · baru/dipindah ${st.added} · diurutkan ulang ${st.reordered} grup`
+                         : "Tersimpan otomatis ✓ (tanpa kustom)");
   t.textContent = txt; t.style.color = "#DFBE96";
   clearTimeout(cmdFlashSaved._t);
   cmdFlashSaved._t = setTimeout(()=>{ t.style.color = ""; cmdSyncEditUI(); }, 2200);
 }
 // 英文 id 的常见词根(用于自动生成短中文名; 只影响显示)
 const CMD_WORDS = {
-  heart: "心", hand: "手", hands: "手", fist: "拳", palm: "掌", greeting: "礼",
-  sign: "势", pose: "姿", rabbit: "兔", paw: "爪", finger: "指", fingers: "指",
-  three: "三", two: "二", one: "一", double: "双", v: "V", salute: "礼",
-  vulcan: "瓦肯", rock: "摇滚", wave: "挥", point: "指", up: "上", down: "下",
-  thumbs: "拇", clap: "掌", think: "思", nod: "点", shake: "摇", head: "头",
-  smile: "笑", laugh: "笑", cry: "哭", shy: "羞", angry: "怒", dance: "舞",
-  own: "", in: "", on: "", hair: "发", face: "脸", eyes: "眼", wink: "眨眼",
-  ok: "OK", fingerheart: "比心", hug: "抱", kiss: "亲", love: "爱",
+  heart: "hati", hand: "tangan", hands: "tangan", fist: "kepalan", palm: "telapak", greeting: "salam",
+  sign: "isyarat", pose: "pose", rabbit: "kelinci", paw: "cakar", finger: "jari", fingers: "jari",
+  three: "tiga", two: "dua", one: "satu", double: "Ganda ", v: "V", salute: "salam",
+  vulcan: "vulcan", rock: "rock", wave: "lambai", point: "jari", up: "atas", down: "bawah",
+  thumbs: "jempol", clap: "telapak", think: "pikir", nod: "klik", shake: "geleng", head: "kepala",
+  smile: "tertawa", laugh: "tertawa", cry: "menangis", shy: "malu", angry: "marah", dance: "dansa",
+  own: "", in: "", on: "", hair: "rambut", face: "wajah", eyes: "mata", wink: "kedip",
+  ok: "OK", fingerheart: "jari hati", hug: "peluk", kiss: "cium", love: "cinta",
 };
 function cmdAutoLabel(id){
   const raw = String(id || "");
@@ -2103,8 +2103,8 @@ function cmdAddNew(title, text){
 }
 function cmdSyncEditUI(){
   const b = $("btnCmdEdit"), t = $("cmdEditTip");
-  if (b){ b.classList.toggle("on", CMD_EDIT); b.textContent = CMD_EDIT ? "✏️ 编辑中" : "✏️ 编辑"; }
-  if (t) t.textContent = CMD_EDIT ? "拖拽排序 · 点 × 隐藏 · 点 chip 不会发送" : "关 = 点一下即发送";
+  if (b){ b.classList.toggle("on", CMD_EDIT); b.textContent = CMD_EDIT ? "✏️ Mode edit" : "✏️ Edit"; }
+  if (t) t.textContent = CMD_EDIT ? "seret untuk urutkan · klik × sembunyikan · klik chip tidak mengirim" : "OFF = klik = langsung kirim";
 }
 function renderCmdGrid(){
   const grid = $("cmdGrid");
@@ -2118,8 +2118,8 @@ function renderCmdGrid(){
     const h = document.createElement("h4"); h.textContent = title; g.appendChild(h);
     if (CMD_EDIT){
       const rst = document.createElement("button"); rst.className = "ghost mini"; rst.type = "button";
-      rst.textContent = "↺ 恢复本组"; rst.title = "这一组回到出厂顺序/显示";
-      rst.addEventListener("click", ()=>{ cmdResetGroup(title); renderCmdGrid(); toast("已恢复：" + title); });
+      rst.textContent = "↺ Pulihkan grup"; rst.title = "grup ini kembali ke urutan awal/Tampilkan";
+      rst.addEventListener("click", ()=>{ cmdResetGroup(title); renderCmdGrid(); toast("Dipulihkan: " + title); });
       h.appendChild(rst);
     }
     // 🎲 「拟人化动作」组专属: 随机表演开关 + 间隔 + 权重偏好(池子=本组当前顺序, 顺序即优先级)
@@ -2130,14 +2130,14 @@ function renderCmdGrid(){
       rb.id = "rndBtn"; rb.type = "button";
       // 2026-10-29 修(用户反馈"按钮像隐藏了"): 原来这里不给文字, 全靠 RND.sync() 填;
       // 而 sync() 在 grid.appendChild(g) 之前就调用 → $("rndBtn") 还查不到 → 空白小方块。
-      rb.textContent = "🎲 随机表演";
-      rb.title = "从本组按权重随机挑一条执行（先连线）";
-      const se = document.createElement("select"); se.id = "rndEvery"; se.title = "间隔";
+      rb.textContent = "🎲 Aksi acak";
+      rb.title = "pilih acak satu aksi dari grup ini sesuai bobot (hubungkan dulu)";
+      const se = document.createElement("select"); se.id = "rndEvery"; se.title = "Jeda";
       for (const s of [6, 8, 10, 15, 20, 30, 45, 60]){
-        const o = document.createElement("option"); o.value = String(s); o.textContent = s + "秒"; se.appendChild(o);
+        const o = document.createElement("option"); o.value = String(s); o.textContent = s + " detik"; se.appendChild(o);
       }
-      const sb = document.createElement("select"); sb.id = "rndBias"; sb.title = "权重偏好";
-      for (const [v, t] of [["strong","越前越常出"], ["soft","中等偏好"], ["flat","均等"]]){
+      const sb = document.createElement("select"); sb.id = "rndBias"; sb.title = "Preferensi bobot";
+      for (const [v, t] of [["strong","Makin depan makin sering"], ["soft","Preferensi sedang"], ["flat","Merata"]]){
         const o = document.createElement("option"); o.value = v; o.textContent = t; sb.appendChild(o);
       }
       h.appendChild(rb); h.appendChild(se); h.appendChild(sb);
@@ -2155,35 +2155,35 @@ function renderCmdGrid(){
       const b = document.createElement("button");
       b.className = "chip"; b.dataset.cmd = it.cmd;
       b.textContent = cmdLabelFor(title, it.cmd, it.label);
-      b.title = (it.label && it.label !== it.cmd) ? (it.label + "（命令：" + it.cmd + "）") : it.cmd;
+      b.title = (it.label && it.label !== it.cmd) ? (it.label + " (Perintah: " + it.cmd + ")") : it.cmd;
       wrap.appendChild(b);
       if (CMD_EDIT){
         wrap.draggable = true; wrap.dataset.cmd = it.cmd; wrap.dataset.group = title;
         const del = document.createElement("button");
         del.className = "chipdel"; del.type = "button"; del.textContent = "×";
-        del.title = "从面板移除（可恢复）"; del.dataset.cmd = it.cmd; del.dataset.group = title;
+        del.title = "hapus dari panel (bisa dipulihkan)"; del.dataset.cmd = it.cmd; del.dataset.group = title;
         wrap.appendChild(del);
       }
       row.appendChild(wrap);
     }
     if (CMD_EDIT){
       const nb = document.createElement("button");
-      nb.className = "chip chipnew"; nb.type = "button"; nb.textContent = "＋ 新建";
-      nb.title = "在本组新增一条自定义动作（原样发给 Vidu）";
+      nb.className = "chip chipnew"; nb.type = "button"; nb.textContent = "＋ Baru";
+      nb.title = "tambah aksi kustom di grup ini (dikirim apa adanya ke Vidu)";
       nb.dataset.new = "1"; nb.dataset.group = title;
       row.appendChild(nb);
     }
-    if (!eff.length) row.innerHTML = '<span style="color:var(--dim); font-size:12px">（本组已清空，点「↺ 恢复本组」可还原）</span>';
+    if (!eff.length) row.innerHTML = '<span style="color:var(--dim); font-size:12px"> (grup ini kosong, klik[↺ Pulihkan grup]bisa dikembalikan)</span>';
     g.appendChild(row);
     const rm = cmdRemovedList(title);
     if (rm.length){
       const r2 = document.createElement("div"); r2.className = "chips hiddenrow";
       const tip = document.createElement("span"); tip.className = "hint";
-      tip.textContent = `已隐藏 ${rm.length} 条（点一下恢复）：`; r2.appendChild(tip);
+      tip.textContent = `Disembunyikan ${rm.length}  item (klik untuk pulihkan): `; r2.appendChild(tip);
       for (const c of rm){
         const b = document.createElement("button");
         b.className = "chip ghostchip"; b.type = "button"; b.textContent = c;
-        b.title = "点一下恢复到面板"; b.dataset.restore = c; b.dataset.group = title;
+        b.title = "klik untuk pulihkan ke panel"; b.dataset.restore = c; b.dataset.group = title;
         r2.appendChild(b);
       }
       g.appendChild(r2);
@@ -2192,7 +2192,7 @@ function renderCmdGrid(){
   }
   // 📚 全库动态组(2026-10-12 用户要求默认折叠): 点击标题展开, 首次展开才拉取(懒加载)
   const lg = document.createElement("div"); lg.className = "cgroup";
-  const lh = document.createElement("h4"); lh.textContent = "📚 全库动作（自建库 · 点击展开）";
+  const lh = document.createElement("h4"); lh.textContent = "📚 Semua aksi pustaka (pustaka sendiri · klik untuk buka)";
   lh.style.cursor = "pointer"; lg.appendChild(lh);
   const lc = document.createElement("div"); lc.className = "chips"; lc.id = "libChips";
   lc.style.display = "none"; lg.appendChild(lc);
@@ -2200,14 +2200,14 @@ function renderCmdGrid(){
   lh.addEventListener("click", ()=>{
     const shown = lc.style.display !== "none";
     lc.style.display = shown ? "none" : "";
-    lh.textContent = shown ? "📚 全库动作（自建库 · 点击展开）" : "📚 全库动作（自建库 · 点击收起）";
+    lh.textContent = shown ? "📚 Semua aksi pustaka (pustaka sendiri · klik untuk buka)" : "📚 Semua aksi pustaka (pustaka sendiri · klik untuk tutup)";
     // 2026-10-16 改: 每次展开都重新拉库 —— 桥端新入库的动作不必刷新页面就能出现在这里
     if (!shown) refreshLibChips();
   });
   // ⭐ 常用 Top10(近1天 · 弹幕命中/手点自动计数, 1天滚动) — Stage B 动态组
   //   2026-10-21 用户要求: 从面板**最上面**挪到**最底部**(计数随时变, 摆在顶部会把常用组挤下去)
   const tg = document.createElement("div"); tg.className = "cgroup";
-  const th = document.createElement("h4"); th.textContent = "⭐ 常用 Top10（近 1 天 · 自动排序）"; tg.appendChild(th);
+  const th = document.createElement("h4"); th.textContent = "⭐ Populer Top10 (dalam 1 hari · urut otomatis)"; tg.appendChild(th);
   const tc = document.createElement("div"); tc.className = "chips"; tc.id = "topChips"; tg.appendChild(tc);
   grid.appendChild(tg);
   try { window.__renderTop && window.__renderTop(); } catch (e) {}   // 重绘后回填 Top10
@@ -2223,12 +2223,12 @@ cmdSyncEditUI();
     if (rs){ cmdRestore(rs.dataset.group, rs.dataset.restore); renderCmdGrid(); return; }
     const nw = e.target.closest("button[data-new]");
     if (nw){
-      const t = prompt("新增一条动作（会原样发给 Vidu，例：原地转一圈）");
-      if (t && cmdAddNew(nw.dataset.group, t)){ renderCmdGrid(); toast("已新增：" + t.trim()); }
+      const t = prompt("tambah satu aksi (akan dikirim apa adanya ke Vidu, mis.: berputar di tempat)");
+      if (t && cmdAddNew(nw.dataset.group, t)){ renderCmdGrid(); toast("Ditambahkan: " + t.trim()); }
       return;
     }
     const del = e.target.closest("button.chipdel");
-    if (del){ cmdRemove(del.dataset.group, del.dataset.cmd); renderCmdGrid(); toast("已隐藏：" + del.dataset.cmd); return; }
+    if (del){ cmdRemove(del.dataset.group, del.dataset.cmd); renderCmdGrid(); toast("Disembunyikan: " + del.dataset.cmd); return; }
     if (CMD_EDIT) return;                      // 编辑模式: 点 chip 不发送, 防直播误点
     const b = e.target.closest("button.chip"); if (!b) return;
     const _cmd = b.dataset.cmd;
@@ -2248,10 +2248,10 @@ cmdSyncEditUI();
     const b = w.querySelector("button.chip"); if (!b) return;
     e.preventDefault();
     const cur = b.textContent;
-    const t = prompt("给这个动作起个短名字（只改显示，发送内容还是 " + w.dataset.cmd + "）", cur);
+    const t = prompt("beri nama pendek untuk aksi ini (hanya ubah tampilan, isi yang dikirim tetap " + w.dataset.cmd + ")", cur);
     if (t === null) return;
     cmdSetLabel(w.dataset.group, w.dataset.cmd, (t || "").trim().slice(0, 6));
-    renderCmdGrid(); toast("已改名：" + (t || "").trim());
+    renderCmdGrid(); toast("Nama diubah: " + (t || "").trim());
   });
   grid.addEventListener("dragstart", e=>{
     const w = e.target.closest(".chipwrap"); if (!CMD_EDIT || !w) return;
@@ -2282,39 +2282,39 @@ cmdSyncEditUI();
     const order = base.slice();
     order.splice(idx + (before ? 0 : 1), 0, src);
     if (srcGroup !== group){                                  // 跨组: 归到目标组(源组里隐藏)
-      if (cmdMoveTo(srcGroup, group, src, order)){ renderCmdGrid(); toast(`已移到「${group}」`); }
+      if (cmdMoveTo(srcGroup, group, src, order)){ renderCmdGrid(); toast(`Dipindah ke[${group}]`); }
       return;
     }
-    cmdSetOrder(group, order); renderCmdGrid(); toast("顺序已保存");
+    cmdSetOrder(group, order); renderCmdGrid(); toast("Urutan tersimpan");
   });
 })();
 $("btnCmdEdit").addEventListener("click", ()=>{ CMD_EDIT = !CMD_EDIT; cmdSyncEditUI(); renderCmdGrid(); });
 $("btnCmdExport") && $("btnCmdExport").addEventListener("click", async ()=>{
   const txt = JSON.stringify(CMD_EDITS, null, 1);
-  try { await navigator.clipboard.writeText(txt); toast("已复制到剪贴板（" + txt.length + " 字符）"); }
-  catch (e) { prompt("复制下面这段：", txt); }
+  try { await navigator.clipboard.writeText(txt); toast("Disalin ke clipboard (" + txt.length + "  karakter)"); }
+  catch (e) { prompt("salin teks ini: ", txt); }
 });
 $("btnCmdImport") && $("btnCmdImport").addEventListener("click", ()=>{
-  const t = prompt("粘贴导出的配置 JSON：");
+  const t = prompt("tempel konfigurasi hasil ekspor JSON: ");
   if (!t) return;
   try {
     const obj = JSON.parse(t);
     for (const k of Object.keys(CMD_EDITS)) delete CMD_EDITS[k];
     Object.assign(CMD_EDITS, obj || {});
-    cmdSaveEdits(); renderCmdGrid(); toast("已导入");
-  } catch (e) { toast("导入失败: " + (e.message || e), true); }
+    cmdSaveEdits(); renderCmdGrid(); toast("Berhasil diimpor");
+  } catch (e) { toast("Impor gagal: " + (e.message || e), true); }
 });
 $("btnCmdResetAll").addEventListener("click", ()=>{
   for (const k of Object.keys(CMD_EDITS)) delete CMD_EDITS[k];
-  cmdSaveEdits(); renderCmdGrid(); toast("已全部恢复成出厂顺序");
+  cmdSaveEdits(); renderCmdGrid(); toast("Semua dikembalikan ke urutan awal");
 });
 async function refreshLibChips(){
   const box = $("libChips"); if (!box) return;
-  box.textContent = "加载中…";
+  box.textContent = "Memuat…";
   try{
     const d = await api("/api/actions/libs");
     const lib = (d.items||[]).sort((a,b)=>(b.action_count||0)-(a.action_count||0))[0];
-    if (!lib){ box.textContent = "没有自建库"; return; }
+    if (!lib){ box.textContent = "Tidak ada pustaka sendiri"; return; }
     const acts = await api(`/api/actions/libs/${lib.id}/actions`);
     box.replaceChildren();
     for (const it of (acts.items||[])){
@@ -2322,7 +2322,7 @@ async function refreshLibChips(){
       b.className = "chip"; b.textContent = it.name; b.dataset.cmd = it.name;
       box.appendChild(b);
     }
-  }catch(e){ box.textContent = "加载失败: " + (e.message||e); }
+  }catch(e){ box.textContent = "Gagal memuat: " + (e.message||e); }
 }
 $("btnCmds").addEventListener("click", ()=>{
   cmdsShowTab("act");
@@ -2336,8 +2336,8 @@ $("btnActStop") && $("btnActStop").addEventListener("click", async ()=>{
   const b = $("btnActStop"); if (b) b.disabled = true;
   try{
     const r = await api("/api/act/interrupt", {method:"POST", body:"{}"});
-    toast("⏹ 已中断动作" + (r && r.cleared ? "（清掉 " + r.cleared + " 条排队）" : ""));
-  }catch(e){ toast("中断失败: " + (e.message||e), true); }
+    toast("⏹ Aksi dihentikan" + (r && r.cleared ? " (membersihkan " + r.cleared + "  antrean)" : ""));
+  }catch(e){ toast("Gagal menghentikan: " + (e.message||e), true); }
   finally{ if (b) b.disabled = false; }
 });
 // 便于自测/截图: ?cmds=1 直接开面板, &edit=1 顺带进编辑模式(2026-10-20)
@@ -2363,15 +2363,15 @@ try{
    实测铁律: ①换装不传 kind ②图里不能有人脸 ③切换前先还原并等 16s ④本地 127.0.0.1 的图服务端取不到。 */
 const REF = { name:"", dataUrl:"", uri:"" };
 async function refSync(){
-  if (!state.liveId){ $("refState").textContent = "当前：未连线"; return; }
+  if (!state.liveId){ $("refState").textContent = "Saat ini: Belum terhubung"; return; }
   try{
     const st = await api("/api/prompt");
     const m = st.mounted || [];
     const k = st.last && st.last.images && st.last.images[0] ? (st.last.images[0].kind || "") : "";
-    const ackTxt = st.ack ? (st.ack.success ? " · 回执 ✅ 已生效" : " · 回执 ❌ 失败") : "";
+    const ackTxt = st.ack ? (st.ack.success ? " · balasan ✅ berlaku" : " · balasan ❌ gagal") : "";
     $("refState").textContent = m.length
-      ? `当前：已挂 ${m.join(" / ")}${k ? "（" + k + "）" : "（换装/自动识别）"}${ackTxt}`
-      : `当前：无${ackTxt}`;
+      ? `Saat ini: terpasang ${m.join(" / ")}${k ? " (" + k + ")" : " (ganti baju/Kenali otomatis)"}${ackTxt}`
+      : `Saat ini: tidak ada${ackTxt}`;
   }catch(e){ /* 桥未起/旧版本: 静默 */ }
 }
 function refPickShow(thumb, hint){
@@ -2381,33 +2381,33 @@ function refPickShow(thumb, hint){
 }
 function refUriNow(){ return ($("refUri").value || "").trim() || REF.uri || REF.dataUrl; }
 function refDefaultText(kind){
-  if (kind === "object") return "让数字人手持这件物品";
-  if (kind === "background") return "把背景换成参考图里的场景";
-  return "给数字人换上这件衣服";
+  if (kind === "object") return "biarkan host memegang benda ini";
+  if (kind === "background") return "ganti latar ke suasana di gambar referensi";
+  return "ganti baju host ke pakaian ini";
 }
 async function refApply(kind, label){
-  if (!state.liveId){ toast("先连线再用参考图", true); return; }
+  if (!state.liveId){ toast("hubungkan dulu baru pakai referensi", true); return; }
   const uri = refUriNow();
-  if (!uri){ toast("先选一张参考图（或粘贴短链）", true); return; }
+  if (!uri){ toast("pilih gambar referensi dulu (atau tempel tautan pendek)", true); return; }
   const userText = ($("refText").value || "").trim() || refDefaultText(kind);
   try{
     // 铁律③: 已有参考图挂着 → 先 remove 再等 16 秒, 否则新的 garment/background 常静默不生效
     const st = await api("/api/prompt");
     if (((st.mounted || []).length) > 0){
-      $("refState").textContent = "当前：还原旧参考图…";
+      $("refState").textContent = "Saat ini: Memulihkan referensi lama…";
       await api("/api/prompt", {method:"POST", body:JSON.stringify({op_type:"remove", images:[]})});
-      toast("已还原旧参考图 · 等 16 秒再挂新图…");
+      toast("Referensi lama dipulihkan · tunggu 16  detik baru pasang gambar baru…");
       for (let s = 16; s > 0; s--){
-        $("refState").textContent = `当前：等待 ${s}s 后切换…`;
+        $("refState").textContent = `Saat ini: Menunggu ${s}s  lalu ganti…`;
         await new Promise(r => setTimeout(r, 1000));
       }
     }
     const item = { image_uri: uri, image_id: "ref-" + Date.now().toString(36), user_text: userText };
     if (kind) item.kind = kind;                      // 换装故意不传 kind(实测更稳)
     const t0 = Date.now() / 1000;
-    $("refState").textContent = "当前：已发送「" + label + "」· 等回执…";
+    $("refState").textContent = "Saat ini: Terkirim[" + label + "]· menunggu balasan…";
     await api("/api/prompt", {method:"POST", body:JSON.stringify({op_type:"switch", images:[item]})});
-    toast(`已发送「${label}」· 等 Vidu 回执…`);
+    toast(`Terkirim[${label}]· tunggu Vidu balasan…`);
     // 服务端会回 type=12 ack(2026-10-17 实锤) → 轮询确认到底成没成, 不用靠猜画面
     for (const ms of [2500, 3000, 4000, 5000]){
       await new Promise(r => setTimeout(r, ms));
@@ -2415,16 +2415,16 @@ async function refApply(kind, label){
       try{ st2 = await api("/api/prompt"); }catch(e){ st2 = null; }
       const a = st2 && st2.ack;
       if (a && a.at >= t0 - 1){
-        if (a.success) toast(`✅ 「${label}」已生效（服务端回执）`);
-        else toast(`❌ Vidu 拒绝了这个参考图（回执 success=false）：常见原因是地址取不到 / 没先还原旧图 / 图里有人脸`, true);
+        if (a.success) toast(`✅ [${label}]berlaku (balasan server)`);
+        else toast(`❌ Vidu ditolak gambar referensi ini (balasan success=false): penyebab umum: URL tak bisa diakses / referensi lama belum dipulihkan / ada wajah di gambar`, true);
         refSync();
         return;
       }
     }
     refSync();
   }catch(e){
-    toast("参考图失败: " + (e.message||e), true);
-    $("refState").textContent = "当前：失败（" + (e.message||e) + "）";
+    toast("Referensi gagal: " + (e.message||e), true);
+    $("refState").textContent = "Saat ini: gagal (" + (e.message||e) + ")";
   }
 }
 $("btnRefs").addEventListener("click", ()=>{
@@ -2440,13 +2440,13 @@ $("btnRefPick").addEventListener("click", ()=> $("refFile").click());
 $("refFile").addEventListener("change", e=>{
   const f = (e.target.files || [])[0]; if (!f) return;
   if (!/^image\//.test(f.type || "")){ toast("只支持图片", true); return; }
-  if (f.size > 12 * 1024 * 1024){ toast("图片太大（>12MB）", true); return; }
+  if (f.size > 12 * 1024 * 1024){ toast("Gambar terlalu besar (>12MB)", true); return; }
   const rd = new FileReader();
   rd.onload = ()=>{
     REF.name = f.name; REF.dataUrl = String(rd.result || ""); REF.uri = "";
     $("refName").textContent = f.name;
     $("refUri").value = "";
-    refPickShow(REF.dataUrl, `已选：${f.name}（${(f.size/1024).toFixed(0)} KB）→ 点下面任一按钮应用`);
+    refPickShow(REF.dataUrl, `Dipilih: ${f.name} (${(f.size/1024).toFixed(0)} KB)→ klik salah satu tombol di bawah untuk pakai`);
   };
   rd.readAsDataURL(f);
 });
@@ -2458,16 +2458,16 @@ $("refUri").addEventListener("input", ()=>{
   if (v){
     REF.uri = v; REF.dataUrl = ""; REF.name = "";
     const isPath = /^[A-Za-z]:[\\/]/.test(v) || v.startsWith("\\\\");
-    $("refName").textContent = isPath ? "本机路径（会自动上传成短链）" : "用链接";
+    $("refName").textContent = isPath ? "Path lokal (otomatis diunggah jadi tautan pendek)" : "Pakai tautan";
   }
 });
-$("btnRefObj").addEventListener("click", ()=> refApply("object", "拿起商品"));
-$("btnRefDress").addEventListener("click", ()=> refApply("", "换上衣服"));
-$("btnRefBg").addEventListener("click", ()=> refApply("background", "换背景"));
+$("btnRefObj").addEventListener("click", ()=> refApply("object", "pegang produk"));
+$("btnRefDress").addEventListener("click", ()=> refApply("", "pakai pakaian"));
+$("btnRefBg").addEventListener("click", ()=> refApply("background", "ganti latar"));
 $("btnRefClear").addEventListener("click", async ()=>{
   try{ await api("/api/prompt", {method:"POST", body:JSON.stringify({op_type:"remove", images:[]})});
-       toast("已还原参考图"); refSync(); }
-  catch(e){ toast("还原失败: " + (e.message||e), true); }
+       toast("Referensi dipulihkan"); refSync(); }
+  catch(e){ toast("Pulihkan gagal: " + (e.message||e), true); }
 });
 
 /* ───────── Stage B: 自动匹配开关 / ⭐Top10 / 确认条(3s 轮询 /api/dmcmd/state) ─────────
@@ -2491,7 +2491,7 @@ function renderTop(){
   const top = autoState.top || [];
   if (!top.length){
     const s = document.createElement("span"); s.style.cssText = "color:var(--dim); font-size:12px";
-    s.textContent = "今天还没有触发记录 —— 弹幕命中或手点会自动计数";
+    s.textContent = "Belum ada riwayat pemicu hari ini —— cocok komentar atau klik manual dihitung otomatis";
     box.appendChild(s); return;
   }
   for (const it of top){
@@ -2513,22 +2513,22 @@ function renderConfirmBar(){
     const d = document.createElement("div"); d.className = "citem";
     const b1 = document.createElement("b"); b1.textContent = p.nick;
     const line = document.createElement("div");
-    line.appendChild(b1); line.appendChild(document.createTextNode("：" + p.content));
+    line.appendChild(b1); line.appendChild(document.createTextNode(": " + p.content));
     if ((p.count || 1) > 1){
       const bn = document.createElement("span");
       bn.style.cssText = "color:#c4b5fd; font-size:11px; margin-left:6px";
-      bn.textContent = "×" + p.count + " 同求";
+      bn.textContent = "×" + p.count + "  ikut minta";
       line.appendChild(bn);
     }
     d.appendChild(line);
     const row = document.createElement("div"); row.className = "crow";
     const send = document.createElement("button"); send.className = "ok";
-    send.textContent = "🎬 直发「" + p.text + "」";
-    const no = document.createElement("button"); no.className = "no"; no.textContent = "忽略";
+    send.textContent = "🎬 Kirim langsung[" + p.text + "]";
+    const no = document.createElement("button"); no.className = "no"; no.textContent = "Abaikan";
     const src = document.createElement("span"); src.className = "csrc";
-    src.textContent = p.source === "T2" ? "编译器建议" : (p.source || "");
+    src.textContent = p.source === "T2" ? "Saran compiler" : (p.source || "");
     send.addEventListener("click", async ()=>{
-      try{ await api("/api/dmcmd/confirm", {method:"POST", body:JSON.stringify({id:p.id})}); }catch(e){ toast("直发失败: "+(e.message||e), true); }
+      try{ await api("/api/dmcmd/confirm", {method:"POST", body:JSON.stringify({id:p.id})}); }catch(e){ toast("Gagal kirim langsung: "+(e.message||e), true); }
       loadAutoState();
     });
     no.addEventListener("click", async ()=>{
@@ -2542,12 +2542,12 @@ function renderConfirmBar(){
 }
 $("autoMatchChk").addEventListener("change", async e=>{
   try{ await api("/api/dmcmd/toggle", {method:"POST", body:JSON.stringify({enabled:e.target.checked})}); }
-  catch(err){ toast("开关失败: "+(err.message||err), true); }
+  catch(err){ toast("Gagal ubah sakelar: "+(err.message||err), true); }
   loadAutoState();
 });
 $("autoModeSel").addEventListener("change", async e=>{
   try{ await api("/api/dmcmd/toggle", {method:"POST", body:JSON.stringify({mode:e.target.value})}); }
-  catch(err){ toast("切换失败: "+(err.message||err), true); }
+  catch(err){ toast("Gagal ganti: "+(err.message||err), true); }
   loadAutoState();
 });
 setInterval(loadAutoState, 3000);
@@ -2560,11 +2560,11 @@ loadAvatarStill();          // 未连线底图: 上一次连线数字人的原�
 let vpAudio = null;
 async function loadVoices(){
   const box = $("voiceList"); if (!box) return;
-  box.textContent = "加载中…";
+  box.textContent = "Memuat…";
   try{
     const d = await api("/api/tts/voices");
     box.replaceChildren();
-    if (!(d.voices||[]).length){ box.textContent = "没扫到音色（检查 voices 目录配置）"; return; }
+    if (!(d.voices||[]).length){ box.textContent = "Tidak ada suara ditemukan (cek voices konfigurasi folder)"; return; }
     for (const v of (d.voices||[])){
       const row = document.createElement("div");
       row.className = "vrow" + (v.name === d.current ? " on" : "");
@@ -2572,35 +2572,35 @@ async function loadVoices(){
       nm.textContent = (v.name === d.current ? "✓ " : "") + v.name;
       const lb = document.createElement("span"); lb.className = "vlabel";
       lb.textContent = (v.label && v.label !== v.name) ? v.label : (v.kind || "");
-      const pv = document.createElement("button"); pv.className = "vprev"; pv.textContent = "▶ 试听";
+      const pv = document.createElement("button"); pv.className = "vprev"; pv.textContent = "▶ Coba dengar";
       pv.addEventListener("click", async e=>{
         e.stopPropagation();
         if (pv.disabled) return;
-        pv.disabled = true; pv.textContent = "合成中…";
+        pv.disabled = true; pv.textContent = "Menyintesis…";
         try{
           const r = await fetch("/api/tts/preview", {method:"POST", headers:{"Content-Type":"application/json"},
             body: JSON.stringify({voice: v.name,
-              text: ($("s_prevtxt") && $("s_prevtxt").value.trim()) || "你好呀，这是我的声音。"})});
+              text: ($("s_prevtxt") && $("s_prevtxt").value.trim()) || "Halo, ini suaraku."})});
           if (!r.ok) throw new Error(r.status + " " + r.statusText);
           const blob = await r.blob();
           if (vpAudio) vpAudio.pause();
           vpAudio = new Audio(URL.createObjectURL(blob));
           await vpAudio.play();
-        }catch(err){ toast("试听失败: " + (err.message||err), true); }
-        pv.disabled = false; pv.textContent = "▶ 试听";
+        }catch(err){ toast("Gagal uji dengar: " + (err.message||err), true); }
+        pv.disabled = false; pv.textContent = "▶ Coba dengar";
       });
       row.append(nm, lb, pv);
       row.addEventListener("click", async ()=>{
-        if (row.classList.contains("on")){ toast("已经是当前音色啦"); return; }
+        if (row.classList.contains("on")){ toast("Ini sudah suara aktif"); return; }
         try{
           await api("/api/tts/voice", {method:"POST", body: JSON.stringify({name: v.name})});
-          toast("音色已切换: " + v.name + "（下句话生效）");
+          toast("Suara diganti: " + v.name + " (berlaku kalimat berikutnya)");
           loadVoices();
-        }catch(err){ toast("切换失败: " + (err.message||err), true); }
+        }catch(err){ toast("Gagal ganti: " + (err.message||err), true); }
       });
       box.appendChild(row);
     }
-  }catch(e){ box.textContent = "加载失败: " + (e.message||e); }
+  }catch(e){ box.textContent = "Gagal memuat: " + (e.message||e); }
 }
 $("voicePill").addEventListener("click", ()=>{
   const p = $("vpanel"); p.classList.toggle("open");
@@ -2610,22 +2610,22 @@ $("btnVoiceX").addEventListener("click", ()=>$("vpanel").classList.remove("open"
 $("btnVoiceRefresh").addEventListener("click", loadVoices);
 
 $("btnItt").addEventListener("click", async ()=>{
-  try{ await api("/api/interrupt", {method:"POST"}); toast("已打断"); }
-  catch(e){ toast("打断失败: " + (e.message||e), true); }
+  try{ await api("/api/interrupt", {method:"POST"}); toast("Dihentikan"); }
+  catch(e){ toast("Gagal hentikan: " + (e.message||e), true); }
 });
 
 $("btnStop").addEventListener("click", async ()=>{
   $("btnStop").disabled = true;
   try{ await api("/api/live/stop", {method:"POST"}); }
-  catch(e){ toast("挂断失败: " + (e.message||e), true); }
+  catch(e){ toast("Gagal memutus: " + (e.message||e), true); }
   finally{ $("btnStop").disabled = false; }
 });
 
 /* 停止演唱(歌单面板): 打断当前播放, 歌词面板/点播高亮随状态轮询自动复位 */
 $("btnStopSong").addEventListener("click", async ()=>{
   $("btnStopSong").disabled = true;
-  try{ await api("/api/interrupt", {method:"POST"}); toast("已停止演唱"); }
-  catch(e){ toast("停止失败: " + (e.message||e), true); }
+  try{ await api("/api/interrupt", {method:"POST"}); toast("Nyanyi dihentikan"); }
+  catch(e){ toast("Gagal berhenti: " + (e.message||e), true); }
   finally{ $("btnStopSong").disabled = false; }
 });
 
@@ -2638,23 +2638,23 @@ async function refreshFiles(){
   try{
     const d = await api("/api/tts/files");
     songCache = d.files;
-    $("songLocalPath").title = "点播目录: " + d.dir;
+    $("songLocalPath").title = "Direktori lagu: " + d.dir;
     renderSongs();
   }catch(e){}
 }
 function songLibLabel(lib){
-  if (!lib || lib === "main") return "📁 本地点播目录";
+  if (!lib || lib === "main") return "📁 Folder lagu lokal";
   return "💿 " + lib;
 }
 function renderSongs(){
   const grid = $("songGrid");
   const kw = $("songFilter").value.trim().toLowerCase();
   const list = kw ? songCache.filter(f => f.name.toLowerCase().includes(kw)) : songCache;
-  $("songCount").textContent = songCache.length ? `(${songCache.length} 首)` : "";
+  $("songCount").textContent = songCache.length ? `(${songCache.length}  lagu)` : "";
   grid.innerHTML = "";
   if (!list.length){
-    grid.innerHTML = `<div class="empty">${songCache.length ? "没有匹配的歌"
-      : "歌单还是空的 —— 「📂 选歌曲文件」/「🗂 选整个文件夹」/「📥 导入本机文件夹」任选其一"}</div>`;
+    grid.innerHTML = `<div class="empty">${songCache.length ? "Tidak ada lagu cocok"
+      : "Playlist masih kosong —— [📂 Pilih file lagu]/[🗂 Pilih seluruh folder]/[📥 Impor folder lokal]pilih salah satu"}</div>`;
     return;
   }
   let curLib = null;
@@ -2668,9 +2668,9 @@ function renderSongs(){
       const s1 = document.createElement("span");
       s1.textContent = (folded ? "▸ " : "▾ ") + songLibLabel(curLib);
       const s2 = document.createElement("span");
-      s2.className = "n"; s2.textContent = total + " 首";
+      s2.className = "n"; s2.textContent = total + "  lagu";
       const s3 = document.createElement("span");
-      s3.className = "ar"; s3.textContent = folded ? "已收起 · 点击展开" : "";
+      s3.className = "ar"; s3.textContent = folded ? "Tertutup · klik untuk buka" : "";
       h.appendChild(s1); h.appendChild(s2); h.appendChild(s3);
       h.addEventListener("click", () => { songFold[curLib] = !songFold[curLib]; renderSongs(); });
       grid.appendChild(h);
@@ -2678,16 +2678,16 @@ function renderSongs(){
     if (songFold[f.lib] && !kw) continue;            // 收起的分组只留标题
     const el = document.createElement("div");
     el.className = "song" + (songPlaying === f.name ? " playing" : "");
-    el.title = `${f.name} · ${(f.size/1048576).toFixed(1)}MB\n点击=播放 · ✎=带字幕播放 · ×=删除`;
+    el.title = `${f.name} · ${(f.size/1048576).toFixed(1)}MB\nklik=putar · ✎=putar dengan subtitle · ×=hapus`;
     const t = document.createElement("div");
     t.className = "t"; t.textContent = "♪ " + f.name.replace(/\.[^.]+$/, "");
     const m = document.createElement("small");
-    m.textContent = (f.size/1048576).toFixed(1) + "MB" + (songPlaying === f.name ? " · ▶ 播放中" : "");
+    m.textContent = (f.size/1048576).toFixed(1) + "MB" + (songPlaying === f.name ? " · ▶ sedang diputar" : "");
     const del = document.createElement("button");
-    del.className = "del"; del.textContent = "×"; del.title = "从歌单删除";
+    del.className = "del"; del.textContent = "×"; del.title = "hapus dari playlist";
     del.addEventListener("click", ev => { ev.stopPropagation(); delSong(f.name); });
     const scr = document.createElement("button");
-    scr.className = "scr"; scr.textContent = "✎"; scr.title = "带字幕文本播放";
+    scr.className = "scr"; scr.textContent = "✎"; scr.title = "putar dengan teks subtitle";
     scr.addEventListener("click", ev => { ev.stopPropagation(); playSong(f.name, true); });
     el.appendChild(t); el.appendChild(m); el.appendChild(scr);
     if (f.lib === "main") el.appendChild(del);       // 挂载歌单(lib)只读: 不给 × , 免得误点报错
@@ -2696,24 +2696,24 @@ function renderSongs(){
   }
 }
 async function playSong(name, askScript){
-  if (!state.liveId){ toast("先连线再点播", true); return; }
+  if (!state.liveId){ toast("hubungkan dulu baru putar lagu", true); return; }
   let script = "";
-  if (askScript) script = prompt("同步字幕文本(可空; 歌名同名 .txt 会自动带上):", "") || "";
+  if (askScript) script = prompt("teks subtitle sinkron(boleh kosong; nama sama dengan lagu .txt otomatis ikut):", "") || "";
   capSuppress(true);            // 点歌瞬间就藏画面字幕层(不用等下一次轮询), 免得先露一眼歌词
   try{
     const r = await api("/api/say/file", {method:"POST", body:JSON.stringify({file_name:name, script})});
     toast("▶ " + name + " (" + r.seconds + "s)");
   }catch(e){
     capSuppress(false);         // 点播失败 → 立刻恢复
-    toast("点播失败: " + (e.message||e), true);
+    toast("Gagal memutar: " + (e.message||e), true);
   }
 }
 async function delSong(name){
-  if (!confirm("从歌单删除 " + name + " ?")) return;
+  if (!confirm("hapus dari playlist " + name + " ?")) return;
   try{
     await api("/api/tts/delete", {method:"POST", body:JSON.stringify({file_name:name})});
-    toast("已删除 " + name); refreshFiles();
-  }catch(e){ toast("删除失败: " + (e.message||e), true); }
+    toast("Dihapus " + name); refreshFiles();
+  }catch(e){ toast("Gagal menghapus: " + (e.message||e), true); }
 }
 $("btnSongs").addEventListener("click", ()=>{
   const p = $("songs"); p.classList.toggle("open");
@@ -2732,31 +2732,31 @@ $("btnPickDir").addEventListener("click", ()=>$("songDir").click());
 async function uploadSongs(fileList){
   const arr = [...fileList].filter(f => f.size > 0);
   if (!arr.length) return;
-  toast("上传中 " + arr.length + " 个文件…");
+  toast("Mengunggah " + arr.length + "  file…");
   const fd = new FormData();
   for (const f of arr) fd.append("files", f, f.name);
   try{
     const r = await fetch("/api/tts/upload", {method:"POST", body:fd});
     const j = await r.json();
     if (!r.ok) throw new Error(j.detail || r.status);
-    toast(`已上传 ${j.count}/${arr.length} 个`);
+    toast(`Terunggah ${j.count}/${arr.length}  file`);
     refreshFiles();
-  }catch(e){ toast("上传失败: " + (e.message||e), true); }
+  }catch(e){ toast("Unggah gagal: " + (e.message||e), true); }
 }
 $("songFiles").addEventListener("change", e => { uploadSongs(e.target.files); e.target.value = ""; });
 $("songDir").addEventListener("change", e => { uploadSongs(e.target.files); e.target.value = ""; });
 $("btnImportFolder").addEventListener("click", async ()=>{
   const p = $("songLocalPath").value.trim();
-  if (!p){ toast("先填本机歌曲文件夹路径", true); return; }
+  if (!p){ toast("isi dulu path folder lagu lokal", true); return; }
   localStorage.setItem("s2s_songPath", p);
   const btn = $("btnImportFolder");
-  btn.disabled = true; btn.textContent = "导入中…";
+  btn.disabled = true; btn.textContent = "Mengimpor…";
   try{
     const r = await api("/api/tts/import-folder", {method:"POST", body:JSON.stringify({path:p})});
-    toast(`导入完成: 新增 ${r.imported} · 重复跳过 ${r.skipped}` + (r.failed ? ` · 失败 ${r.failed}` : ""));
+    toast(`Impor selesai: baru ${r.imported} · duplikat dilewati ${r.skipped}` + (r.failed ? ` · gagal ${r.failed}` : ""));
     refreshFiles();
-  }catch(e){ toast("导入失败: " + (e.message||e), true); }
-  finally{ btn.disabled = false; btn.textContent = "📥 导入本机文件夹"; }
+  }catch(e){ toast("Impor gagal: " + (e.message||e), true); }
+  finally{ btn.disabled = false; btn.textContent = "📥 Impor folder lokal"; }
 });
 
 /* ───────── 音色 ───────── */
@@ -2768,22 +2768,22 @@ async function refreshVoices(){
     for (const v of d.voices){
       const o = document.createElement("option");
       o.value = v.name;
-      o.textContent = v.label + (v.kind === "design" ? "（设计）" : v.kind === "clone" ? "（克隆）" : "");
+      o.textContent = v.label + (v.kind === "design" ? " (Desain)" : v.kind === "clone" ? " (Kloning)" : "");
       if (v.name === d.current) o.selected = true;
       sel.appendChild(o);
     }
-  }catch(e){ toast("音色列表失败: " + (e.message||e), true); }
+  }catch(e){ toast("Gagal muat daftar suara: " + (e.message||e), true); }
 }
 $("btnVoiceRefresh").addEventListener("click", refreshVoices);
 $("s_voice").addEventListener("change", async ()=>{
   try{
     await api("/api/tts/voice", {method:"POST", body:JSON.stringify({name:$("s_voice").value})});
-    toast("音色已切 → " + $("s_voice").value + "（下次开口生效）");
-  }catch(e){ toast("切换失败: " + (e.message||e), true); }
+    toast("Suara diganti ke → " + $("s_voice").value + " (berlaku mulai ucapan berikutnya)");
+  }catch(e){ toast("Gagal ganti: " + (e.message||e), true); }
 });
 $("btnPreview").addEventListener("click", async ()=>{
   const btn = $("btnPreview");
-  btn.disabled = true; btn.textContent = "合成中…";
+  btn.disabled = true; btn.textContent = "Menyintesis…";
   try{
     const r = await fetch("/api/tts/preview", {method:"POST",
       headers:{"Content-Type":"application/json"},
@@ -2791,8 +2791,8 @@ $("btnPreview").addEventListener("click", async ()=>{
     if (!r.ok){ const j = await r.json().catch(()=>({})); throw new Error(j.detail || r.status); }
     const blob = await r.blob();
     new Audio(URL.createObjectURL(blob)).play();
-  }catch(e){ toast("试听失败: " + (e.message||e), true); }
-  finally{ btn.disabled = false; btn.textContent = "▶ 试听"; }
+  }catch(e){ toast("Gagal uji dengar: " + (e.message||e), true); }
+  finally{ btn.disabled = false; btn.textContent = "▶ Coba dengar"; }
 });
 
 /* ───────── 动作库 ───────── */
@@ -2801,11 +2801,11 @@ async function refreshLibs(){
     const d = await api("/api/actions/libs");
     const sel = $("s_act_lib");
     const cur = sel.value;
-    sel.innerHTML = '<option value="0">0 = 平台默认库</option>';
+    sel.innerHTML = '<option value="0">0 = pustaka default platform</option>';
     for (const it of (d.items || [])){
       const o = document.createElement("option");
       o.value = String(it.id);
-      o.textContent = `${it.name}（${it.action_count ?? "?"} 条）`;
+      o.textContent = `${it.name} (${it.action_count ?? "?"}  item)`;
       if (String(it.id) === cur) o.selected = true;
       sel.appendChild(o);
     }
@@ -2814,21 +2814,21 @@ async function refreshLibs(){
 $("btnActRefresh").addEventListener("click", refreshLibs);
 $("btnActNew").addEventListener("click", async ()=>{
   const name = $("s_act_libname").value.trim();
-  if (!name) return toast("先填库名", true);
+  if (!name) return toast("isi nama pustaka dulu", true);
   try{ await api("/api/actions/libs", {method:"POST", body:JSON.stringify({name})});
-    toast("库已创建"); $("s_act_libname").value = ""; refreshLibs(); }
-  catch(e){ toast("创建失败: " + (e.message||e), true); }
+    toast("Pustaka dibuat"); $("s_act_libname").value = ""; refreshLibs(); }
+  catch(e){ toast("Gagal membuat: " + (e.message||e), true); }
 });
 $("btnActAdd").addEventListener("click", async ()=>{
   const lib = $("s_act_lib").value;
   const name = $("s_act_aname").value.trim();
   const desc = $("s_act_adesc").value.trim();
-  if (lib === "0") return toast("先选一个自建库（平台默认库不可添加）", true);
-  if (!name || desc.length < 5) return toast("动作名必填；描述至少 5 字", true);
+  if (lib === "0") return toast("pilih pustaka sendiri dulu (pustaka default platform tak bisa ditambah)", true);
+  if (!name || desc.length < 5) return toast("Nama aksi wajib diisi; deskripsi minimal 5  karakter", true);
   try{ await api(`/api/actions/libs/${lib}/actions`, {method:"POST", body:JSON.stringify({name, description:desc})});
-    toast("动作已添加（服务端改写需数秒）");
+    toast("Aksi ditambahkan (server perlu beberapa detik)");
     $("s_act_aname").value = ""; $("s_act_adesc").value = ""; }
-  catch(e){ toast("添加失败: " + (e.message||e), true); }
+  catch(e){ toast("Gagal menambah: " + (e.message||e), true); }
 });
 
 /* ───────── 设置 ───────── */
@@ -2845,16 +2845,16 @@ async function loadPatrons(){
     if (!PATRONS.length){
       const s0 = document.createElement("span");
       s0.style.cssText = "color:var(--dim);font-size:12px";
-      s0.textContent = "还没有会员 —— 上面填昵称点「＋ 添加」。";
+      s0.textContent = "Belum ada member —— isi nickname di atas lalu klik[＋ Tambah].";
       box.appendChild(s0); return;
     }
     for (const it of PATRONS){
       const c = document.createElement("span");
       c.className = "chip";
       c.style.cssText = "display:inline-flex;align-items:center;gap:4px;font-size:12px";
-      c.textContent = "⭐ " + it.nick + (it.alias ? "（" + it.alias + "）" : "");
+      c.textContent = "⭐ " + it.nick + (it.alias ? " (" + it.alias + ")" : "");
       const x = document.createElement("button");
-      x.className = "chipdel"; x.type = "button"; x.textContent = "×"; x.title = "从名单移除";
+      x.className = "chipdel"; x.type = "button"; x.textContent = "×"; x.title = "hapus dari daftar";
       x.addEventListener("click", (ev)=>{
         ev.stopPropagation();
         PATRONS = PATRONS.filter(v => v.nick !== it.nick);
@@ -2863,23 +2863,23 @@ async function loadPatrons(){
       c.appendChild(x);
       box.appendChild(c);
     }
-  }catch(e){ box.textContent = "名单加载失败: " + (e.message || e); }
+  }catch(e){ box.textContent = "Gagal muat daftar: " + (e.message || e); }
 }
 
 async function savePatrons(){
   try{
     const r = await api("/api/patrons/save", {method:"POST", body: JSON.stringify({items: PATRONS})});
-    toast(`会员名单已保存（${r.count} 人）`);
+    toast(`Daftar member tersimpan (${r.count}  orang)`);
     await loadPatrons();
-  }catch(e){ toast("保存失败: " + (e.message || e), true); }
+  }catch(e){ toast("Gagal menyimpan: " + (e.message || e), true); }
 }
 
 $("btnPtAdd") && $("btnPtAdd").addEventListener("click", async ()=>{
   const nick = ($("ptNick").value || "").trim();
   const alias = ($("ptAlias").value || "").trim();
   const note = ($("ptNote").value || "").trim();
-  if (!nick) return toast("先填昵称", true);
-  if (PATRONS.some(x => x.nick === nick)) return toast("这个昵称已在名单里", true);
+  if (!nick) return toast("isi nickname dulu", true);
+  if (PATRONS.some(x => x.nick === nick)) return toast("Nickname ini sudah ada di daftar", true);
   PATRONS.push({nick, alias, note});
   $("ptNick").value = ""; $("ptAlias").value = ""; $("ptNote").value = "";
   await savePatrons();
@@ -2887,10 +2887,10 @@ $("btnPtAdd") && $("btnPtAdd").addEventListener("click", async ()=>{
 
 $("btnPtTest") && $("btnPtTest").addEventListener("click", async ()=>{
   const nick = ($("ptNick").value || "").trim() || (PATRONS[0] && PATRONS[0].nick) || "";
-  if (!nick) return toast("先填或选一个昵称", true);
+  if (!nick) return toast("isi atau pilih nickname dulu", true);
   try{ const r = await api("/api/patron/welcome", {method:"POST", body: JSON.stringify({nick})});
-       toast("欢迎词: " + (r.line || "(已跳过)")); }
-  catch(e){ toast("测试失败: " + (e.message || e), true); }
+       toast("Sapaan: " + (r.line || "(dilewati)")); }
+  catch(e){ toast("Tes gagal: " + (e.message || e), true); }
 });
 
 async function loadPersonas(){
@@ -2900,12 +2900,12 @@ async function loadPersonas(){
     const items = d.items || [];
     sel.innerHTML = items.length
       ? items.map(p => `<option value="${p.id}" ${p.id === d.active ? "selected" : ""}>${p.name}${p.tagline ? " · " + p.tagline : ""}</option>`).join("")
-      : '<option value="">（personas/ 里还没有人设）</option>';
+      : '<option value=""> (personas/  belum ada persona)</option>';
     const cur = items.find(p => p.id === d.active);
     const hint = $("personaHint");
     if (hint) hint.textContent = cur
-      ? `当前：${cur.name}（${cur.chars} 字）· 目录 ${d.dir}`
-      : `还没选人设 · 目录 ${d.dir || "personas/"}`;
+      ? `Saat ini: ${cur.name} (${cur.chars}  karakter)· folder ${d.dir}`
+      : `Belum pilih persona · folder ${d.dir || "personas/"}`;
     // 2026-10-29 修: 「人设 system」文本框原来一直显示 config.llm.system_prompt(旧全局字段),
     // 于是选了小汐、框里却还是小雅的文字 → 看着像没切成功。这里用当前人设的 prompt 覆盖它。
     const ta = $("s_llm_sys"), sh = $("llmSysHint");
@@ -2913,15 +2913,15 @@ async function loadPersonas(){
       if (ta && document.activeElement !== ta) ta.value = d.prompt;
       if (ta) ta.dataset.ro = "1";        // 人设激活 → 框只读(要改请用上面的💾按钮)
       const pv = $("s_prevtxt");          // 试听文案也别写死人设名
-      if (pv && pv.dataset.auto === "1") pv.value = `你好呀，我是${cur.name}，切换成这个声音说话，就是这样的感觉。`;
-      if (sh) sh.textContent = `（= 当前人设「${cur.name}」· 改完点上面「💾 保存到当前人设」）`;
+      if (pv && pv.dataset.auto === "1") pv.value = `Halo, Aku${cur.name}, kalau bicara dengan suara ini, jadi seperti ini rasanya.`;
+      if (sh) sh.textContent = ` (= Persona aktif[${cur.name}]· setelah edit klik[💾 Simpan ke persona aktif])`;
     }else if (sh){
       if (ta) delete ta.dataset.ro;
       sh.textContent = cur
-        ? `（当前人设：${cur.name} · 这行文字是旧的全局备用字段，重启桥后这里会显示人设内容）`
-        : "（未选人设 → 用这个全局字段）";
+        ? ` (Persona aktif: ${cur.name} · teks ini field global lama sebagai cadangan, setelah bridge restart, isi persona tampil di sini)`
+        : " (Persona belum dipilih → pakai field global ini)";
     }
-  }catch(e){ toast("人设列表加载失败: " + (e.message || e), true); }
+  }catch(e){ toast("Gagal muat daftar persona: " + (e.message || e), true); }
 }
 
 $("btnPersonaReload") && $("btnPersonaReload").addEventListener("click", ()=>loadPersonas());
@@ -2929,17 +2929,17 @@ $("btnPersonaApply") && $("btnPersonaApply").addEventListener("click", async ()=
   const sel = $("s_persona"); if (!sel || !sel.value) return;
   try{
     const r = await api("/api/personas/select", {method:"POST", body: JSON.stringify({id: sel.value})});
-    toast(`已切到「${r.name}」（${r.chars} 字）· 下一条回复生效`);
+    toast(`Beralih ke[${r.name}] (${r.chars}  karakter)· berlaku mulai balasan berikutnya`);
     await loadPersonas();
-  }catch(e){ toast("切换失败: " + (e.message || e), true); }
+  }catch(e){ toast("Gagal ganti: " + (e.message || e), true); }
 });
 
 $("btnPersonaSave") && $("btnPersonaSave").addEventListener("click", async ()=>{
   const sel = $("s_persona"), ta = $("s_llm_sys");
   const pid = sel && sel.value;
   const txt = ta ? ta.value.trim() : "";
-  if (!pid){ toast("先选一个人设", true); return; }
-  if (!txt){ toast("文本框是空的，没东西可存", true); return; }
+  if (!pid){ toast("pilih persona dulu", true); return; }
+  if (!txt){ toast("Kotak teks kosong, tidak ada yang disimpan", true); return; }
   try{
     const d = await api("/api/personas");
     const cur = (d.items || []).find(p => p.id === pid) || {};
@@ -2947,9 +2947,9 @@ $("btnPersonaSave") && $("btnPersonaSave").addEventListener("click", async ()=>{
       id: pid, name: cur.name || pid, tagline: cur.tagline || "",
       voice: cur.voice || "", avatar_note: cur.avatar_note || "", system_prompt: txt,
     })});
-    toast(`已保存到「${r.persona.name}」（${r.persona.chars} 字）· 下一条回复生效`);
+    toast(`Tersimpan ke[${r.persona.name}] (${r.persona.chars}  karakter)· berlaku mulai balasan berikutnya`);
     await loadPersonas();
-  }catch(e){ toast("保存失败: " + (e.message || e), true); }
+  }catch(e){ toast("Gagal menyimpan: " + (e.message || e), true); }
 });
 
 $("s_prevtxt") && $("s_prevtxt").addEventListener("input", (e)=>{ delete e.target.dataset.auto; });
@@ -3000,11 +3000,11 @@ async function loadSettings(){
       if (act.library_id != null && act.library_id !== "") $("s_act_lib").value = String(act.library_id);
     }
     $("s_artc_id").value = (s.rtc||{}).artc?.app_id || "";
-    $("s_artc_key").placeholder = (s.rtc||{}).artc?.app_key_set ? "已配置（要改才填）" : "未配置";
+    $("s_artc_key").placeholder = (s.rtc||{}).artc?.app_key_set ? "sudah diatur (isi hanya jika mau ganti)" : "belum diatur";
     $("s_artc_shape").value = (s.rtc||{}).artc?.token_shape || "authinfo";
     $("s_trtc_id").value = (s.rtc||{}).trtc?.sdk_app_id || "";
-    $("s_trtc_key").placeholder = (s.rtc||{}).trtc?.secret_key_set ? "已配置（要改才填）" : "未配置";
-  }catch(e){ toast("读取设置失败: " + (e.message||e), true); }
+    $("s_trtc_key").placeholder = (s.rtc||{}).trtc?.secret_key_set ? "sudah diatur (isi hanya jika mau ganti)" : "belum diatur";
+  }catch(e){ toast("Gagal baca pengaturan: " + (e.message||e), true); }
   loadPersonas();
   loadPatrons();
 }
@@ -3059,32 +3059,32 @@ $("btnSave").addEventListener("click", async ()=>{
     capCfg.maskIds = patch.stage.mask_ids;
     capCfg.shadow = patch.stage.shadow;
     applyCapCfg();
-    toast("设置已保存（画面字幕层即时生效，其余下次连线生效）");
+    toast("Pengaturan tersimpan (lapisan subtitle langsung berlaku, sisanya berlaku saat koneksi berikutnya)");
     $("drawer").classList.remove("open");
-  }catch(e){ toast("保存失败: " + (e.message||e), true); }
+  }catch(e){ toast("Gagal menyimpan: " + (e.message||e), true); }
 });
 $("btnLlmReset").addEventListener("click", async ()=>{
-  try{ await api("/api/llm/reset", {method:"POST"}); toast("对话记忆已清空"); }
-  catch(e){ toast("失败: " + (e.message||e), true); }
+  try{ await api("/api/llm/reset", {method:"POST"}); toast("Memori percakapan dikosongkan"); }
+  catch(e){ toast("gagal: " + (e.message||e), true); }
 });
 $("btnCredits").addEventListener("click", async ()=>{
   try{
     const d = await api("/api/credits");
     const v = d.data ?? d.credits ?? d;
     $("creditsView").textContent = typeof v === "object" ? JSON.stringify(v).slice(0, 80) : String(v);
-  }catch(e){ $("creditsView").textContent = "查询失败"; }
+  }catch(e){ $("creditsView").textContent = "Cek gagal"; }
 });
 $("s_img").addEventListener("change", ()=>{
   const f = $("s_img").files[0];
   if (!f) return;
-  if (f.size > 50*1024*1024) return toast("图片超过 50MB", true);
+  if (f.size > 50*1024*1024) return toast("Gambar melebihi 50MB", true);
   const rd = new FileReader();
   rd.onload = async ()=>{
     try{
       await api("/api/settings", {method:"POST", body:JSON.stringify({avatar:{image_uri: rd.result, avatar_id: null}})});
       $("s_avatar_id").value = "";                     // 临时图与平台资产互斥, 同步清掉表单
-      toast("形象图已保存，下次连线生效（平台资产选择已清除）");
-    }catch(e){ toast("保存失败: " + (e.message||e), true); }
+      toast("Gambar avatar tersimpan, berlaku saat koneksi berikutnya (pilihan aset platform dihapus)");
+    }catch(e){ toast("Gagal menyimpan: " + (e.message||e), true); }
   };
   rd.readAsDataURL(f);
 });
@@ -3143,7 +3143,7 @@ $("rightPanel").appendChild($("choreo"));
     try{ sp.releasePointerCapture(e.pointerId); }catch(_){}
     save(curW()); rerender();
   });
-  sp.addEventListener("dblclick", () => { const w = apply(DEF); save(w); rerender(); toast("右栏宽度已复位 " + w + "px"); });
+  sp.addEventListener("dblclick", () => { const w = apply(DEF); save(w); rerender(); toast("Lebar panel kanan direset ke " + w + "px"); });
   window.addEventListener("resize", () => apply(curW()));
   const fb = $("btnSplitFold");
   if (fb) fb.addEventListener("click", () => {
@@ -3151,11 +3151,11 @@ $("rightPanel").appendChild($("choreo"));
       folded = true; lastW = curW();
       main.style.setProperty("--rightW", "0px");
       sp.style.display = "none";
-      fb.textContent = "⤡ 展开右栏"; fb.classList.add("on");
+      fb.textContent = "⤡ bentangkan panel kanan"; fb.classList.add("on");
     } else {
       folded = false; sp.style.display = "";
       apply(lastW);
-      fb.textContent = "⤢ 全屏视频"; fb.classList.remove("on");
+      fb.textContent = "⤢ Video layar penuh"; fb.classList.remove("on");
     }
     rerender();
   });
@@ -3167,20 +3167,20 @@ $("btnDrawer").addEventListener("click", ()=>{ $("drawer").classList.add("open")
 /* ───────── 资产库（形象） ───────── */
 async function loadAvatars(){
   const box = $("avList");
-  box.innerHTML = '<div style="color:#61728c;font-size:12px">拉取中…</div>';
+  box.innerHTML = '<div style="color:#61728c;font-size:12px">Mengambil…</div>';
   box.style.display = "block";
   try{
     const d = await api("/api/avatars");
     d.items.sort((a, b)=> String(b.created_at||"").localeCompare(String(a.created_at||"")));   // 新建的排最前, 上传立刻看得见
     if (!d.items.length){
-      box.innerHTML = '<div style="color:#61728c;font-size:12px">账号里还没有形象资产, 用「⬆ 传图建形象」传一张单人图。</div>';
+      box.innerHTML = '<div style="color:#61728c;font-size:12px">Akun belum punya aset avatar, pakai[⬆ Unggah gambar buat avatar]unggah foto satu orang.</div>';
       return;
     }
     box.innerHTML = "";
     if (d.current_image_uri && !d.current_avatar_id){
       const note = document.createElement("div");
       note.style.cssText = "font-size:11px;color:#8aa0c0;margin-bottom:2px";
-      note.textContent = "当前用的是临时上传图（未入资产库）。点下面卡片的「启用」可切到平台形象。";
+      note.textContent = "Sedang pakai gambar unggahan sementara (belum masuk pustaka aset).klik tombol[Aktifkan]pada kartu di bawah untuk pakai avatar platform.";
       box.appendChild(note);
     }
     box.style.display = "grid";
@@ -3206,21 +3206,21 @@ async function loadAvatars(){
       btns.style.cssText = "display:flex; gap:5px; padding:6px 8px 8px";
       const bUse = document.createElement("button"); bUse.className = "ghost"; bUse.style.flex = "1";
       bUse.style.fontSize = "11px"; bUse.style.padding = "3px 0";
-      bUse.textContent = "启用";
+      bUse.textContent = "Aktifkan";
       bUse.onclick = async ()=>{
         try{ await api("/api/avatars/use", {method:"POST", body:JSON.stringify({avatar_id: it.id})});
              $("s_avatar_id").value = it.id;               // 同步抽屉表单, 防保存设置把选择覆盖回去
-             toast("已启用「" + it.name + "」，下次连线生效"); loadAvatars(); }
-        catch(e){ toast("启用失败: " + (e.message||e), true); }
+             toast("Diaktifkan[" + it.name + "], berlaku saat koneksi berikutnya"); loadAvatars(); }
+        catch(e){ toast("Gagal mengaktifkan: " + (e.message||e), true); }
       };
       const bDel = document.createElement("button"); bDel.className = "ghost";
       bDel.style.fontSize = "11px"; bDel.style.padding = "3px 7px";
       bDel.textContent = "🗑";
       bDel.onclick = async ()=>{
-        if (!confirm(`从 Vidu 平台删除形象「${it.name}」? 不可恢复`)) return;
+        if (!confirm(`dari Vidu platform hapus avatar[${it.name}]? tidak bisa dikembalikan`)) return;
         try{ await api("/api/avatars/delete", {method:"POST", body:JSON.stringify({avatar_id: it.id})});
-             toast("已删除"); loadAvatars(); }
-        catch(e){ toast("删除失败: " + (e.message||e), true); }
+             toast("Dihapus"); loadAvatars(); }
+        catch(e){ toast("Gagal menghapus: " + (e.message||e), true); }
       };
       btns.appendChild(bUse); btns.appendChild(bDel);
       card.appendChild(img); card.appendChild(meta); card.appendChild(st); card.appendChild(btns);
@@ -3233,16 +3233,16 @@ $("btnAvUpload").addEventListener("click", ()=>$("avFile").click());
 $("avFile").addEventListener("change", async ()=>{
   const f = $("avFile").files[0];
   if (!f) return;
-  if (f.size > 20*1024*1024) return toast("图片超过 20MB", true);
-  toast("传图建形象中…（约几秒到几十秒）");
+  if (f.size > 20*1024*1024) return toast("Gambar melebihi 20MB", true);
+  toast("Mengunggah gambar untuk buat avatar… (sekitar beberapa sampai puluhan detik)");
   const fd = new FormData(); fd.append("file", f);
   try{
     const res = await fetch("/api/avatars/upload", {method:"POST", body:fd});
     const d = await res.json();
     if (!res.ok) throw new Error(d.detail || res.status);
-    toast(`形象「${d.name}」已建好，点「启用」使用`);
+    toast(`Avatar[${d.name}]sudah dibuat, klik, klik[Aktifkan]pakai`);
     loadAvatars();
-  }catch(e){ toast("建形象失败: " + (e.message||e), true); }
+  }catch(e){ toast("Gagal membuat avatar: " + (e.message||e), true); }
   $("avFile").value = "";
 });
 
@@ -3250,46 +3250,46 @@ $("avFile").addEventListener("change", async ()=>{
 async function loadKeys(){
   try{
     const d = await api("/api/vidu/keys");
-    $("viduKeyNow").textContent = d.active ? `${d.active_masked}（…${d.active}）` : "未配置";
+    $("viduKeyNow").textContent = d.active ? `${d.active_masked} (…${d.active})` : "belum diatur";
     const sel = $("s_vidu_keys");
     sel.innerHTML = "";
     for (const k of d.keys){
       const o = document.createElement("option");
-      o.value = k; o.textContent = "…" + k + (k === d.active ? "（当前）" : "");
+      o.value = k; o.textContent = "…" + k + (k === d.active ? " (Saat ini)" : "");
       sel.appendChild(o);
     }
-    if (!d.keys.length) sel.innerHTML = '<option value="">（空）</option>';
-  }catch(e){ toast("key 列表拉取失败: " + (e.message||e), true); }
+    if (!d.keys.length) sel.innerHTML = '<option value=""> ((kosong)</option>';
+  }catch(e){ toast("key Gagal ambil daftar: " + (e.message||e), true); }
 }
 $("btnKeyList").addEventListener("click", loadKeys);
 $("btnKeyUse").addEventListener("click", async ()=>{
   const name = $("s_vidu_keys").value;
-  if (!name) return toast("先选一个备用 key", true);
+  if (!name) return toast("pilih key cadangan dulu key", true);
   try{ await api("/api/vidu/keys", {method:"POST", body:JSON.stringify({action:"activate", name})});
-       toast("已切换 key，下次连线生效"); loadKeys(); }
-  catch(e){ toast("切换失败: " + (e.message||e), true); }
+       toast("Sudah diganti key, berlaku saat koneksi berikutnya"); loadKeys(); }
+  catch(e){ toast("Gagal ganti: " + (e.message||e), true); }
 });
 $("btnKeyDel").addEventListener("click", async ()=>{
   const name = $("s_vidu_keys").value;
-  if (!name) return toast("先选一个备用 key", true);
-  if (!confirm("从备用列表删除 …" + name + " ?")) return;
+  if (!name) return toast("pilih key cadangan dulu key", true);
+  if (!confirm("Hapus dari daftar cadangan …" + name + " ?")) return;
   try{ await api("/api/vidu/keys", {method:"POST", body:JSON.stringify({action:"delete", name})});
-       toast("已删除"); loadKeys(); }
-  catch(e){ toast("删除失败: " + (e.message||e), true); }
+       toast("Dihapus"); loadKeys(); }
+  catch(e){ toast("Gagal menghapus: " + (e.message||e), true); }
 });
 $("btnKeyAddUse").addEventListener("click", async ()=>{
   const key = $("s_vidu_new").value.trim();
-  if (!key) return toast("先粘贴新 key", true);
+  if (!key) return toast("tempel key baru dulu key", true);
   try{ await api("/api/vidu/keys", {method:"POST", body:JSON.stringify({action:"add", key, activate:true})});
-       $("s_vidu_new").value = ""; toast("新 key 已启用，下次连线生效"); loadKeys(); }
-  catch(e){ toast("失败: " + (e.message||e), true); }
+       $("s_vidu_new").value = ""; toast("Baru key Diaktifkan, berlaku saat koneksi berikutnya"); loadKeys(); }
+  catch(e){ toast("gagal: " + (e.message||e), true); }
 });
 $("btnKeyAdd").addEventListener("click", async ()=>{
   const key = $("s_vidu_new").value.trim();
-  if (!key) return toast("先粘贴新 key", true);
+  if (!key) return toast("tempel key baru dulu key", true);
   try{ await api("/api/vidu/keys", {method:"POST", body:JSON.stringify({action:"add", key, activate:false})});
-       $("s_vidu_new").value = ""; toast("已存入备用列表"); loadKeys(); }
-  catch(e){ toast("失败: " + (e.message||e), true); }
+       $("s_vidu_new").value = ""; toast("Disimpan ke daftar cadangan"); loadKeys(); }
+  catch(e){ toast("gagal: " + (e.message||e), true); }
 });
 loadKeys();
 
@@ -3317,24 +3317,24 @@ function kbRender(){
   const st = kb.state; if (!st) return;
   const segs = st.segments || [];
   const tj = st.tts_job || {};
-  $("kbStatus").textContent = `${segs.length} 段` + (st.playing ? ` · 连播中 ${st.play_idx || ""}` : "") +
-    (tj.running ? ` · 合成中 ${tj.done}/${tj.total}${tj.idx ? " (" + tj.idx + ")" : ""}` : "");
+  $("kbStatus").textContent = `${segs.length}  bagian` + (st.playing ? ` · memutar berurutan ${st.play_idx || ""}` : "") +
+    (tj.running ? ` · Menyintesis ${tj.done}/${tj.total}${tj.idx ? " (" + tj.idx + ")" : ""}` : "");
   const tb = $("kbTtsAll"); if (tb) tb.disabled = !!tj.running;
   const list = $("kbList");
-  if (!segs.length){ list.innerHTML = '<div style="color:var(--dim);padding:12px">粘贴长文后点「切分」。</div>'; return; }
+  if (!segs.length){ list.innerHTML = '<div style="color:var(--dim);padding:12px">tempel teks panjang lalu klik[Pecah].</div>'; return; }
   list.innerHTML = segs.map((s, i) => {
     const takes = s.takes || [];
     const opts = takes.map((t, k) => `<option value="${k}" ${s.selected === k ? "selected" : ""}>v${k + 1} · ${t.dur}s</option>`).join("");
-    const sel = takes.length ? `<select class="kbTake" data-id="${s.id}">${opts}</select>` : '<span style="color:var(--dim);font-size:12px">未合成</span>';
+    const sel = takes.length ? `<select class="kbTake" data-id="${s.id}">${opts}</select>` : '<span style="color:var(--dim);font-size:12px">Belum disintesis</span>';
     return `<div class="kbseg ${st.play_idx === s.id ? "playing" : ""}" data-id="${s.id}">
-      <div class="kbhead"><b>${s.id}</b><span>${(s.text || "").length} 字</span>${s.status ? " · " + kbEsc(s.status) : ""}</div>
+      <div class="kbhead"><b>${s.id}</b><span>${(s.text || "").length}  karakter</span>${s.status ? " · " + kbEsc(s.status) : ""}</div>
       <textarea class="kbText" data-id="${s.id}">${kbEsc(s.text)}</textarea>
       <div class="kbrow">${sel}
-        <button data-act="tts" data-id="${s.id}">${takes.length ? "再合成" : "合成"}</button>
-        <button data-act="save" data-id="${s.id}">保存文本</button>
-        <button data-act="action" data-id="${s.id}">生成动作</button>
-        <button data-act="play" data-id="${s.id}">播放</button>
-        <button data-act="audition" data-id="${s.id}">试听</button>
+        <button data-act="tts" data-id="${s.id}">${takes.length ? "Sintesis ulang" : "Sintesis"}</button>
+        <button data-act="save" data-id="${s.id}">Simpan teks</button>
+        <button data-act="action" data-id="${s.id}">Buat aksi</button>
+        <button data-act="play" data-id="${s.id}">putar</button>
+        <button data-act="audition" data-id="${s.id}">Coba dengar</button>
       </div>
       ${s.action ? `<div class="kbact">🎬 ${kbEsc(s.action)}</div>` : ""}
     </div>`;
@@ -3349,7 +3349,7 @@ function kbCmdApplyOpen(count){
   const box = $("kbCmdChips"), ar = $("kbCmdArrow"), hint = $("kbCmdHint");
   if (box) box.style.display = KB_CMD_OPEN ? "flex" : "none";
   if (ar) ar.textContent = KB_CMD_OPEN ? "▾" : "▸";
-  if (hint) hint.textContent = KB_CMD_OPEN ? "(点标题收起)" : (count ? `(${count} 条 · 点标题展开)` : "(点标题展开)");
+  if (hint) hint.textContent = KB_CMD_OPEN ? "(klik judul untuk tutup)" : (count ? `(${count}  item · klik judul untuk buka)` : "(klik judul untuk buka)");
 }
 
 function kbRenderCmds(){
@@ -3364,30 +3364,30 @@ async function kbSplit(){
   const text = $("kbText").value;
   const max = parseInt($("kbMax").value || "60", 10);
   try { const r = await api("/api/koubo/split", {method:"POST", body: JSON.stringify({text, max_chars: max})});
-        toast("已切分 " + r.count + " 段"); await kbLoad(true); }
-  catch(e){ toast("切分失败: " + e.message, true); }
+        toast("Dipecah jadi " + r.count + "  bagian"); await kbLoad(true); }
+  catch(e){ toast("Gagal memecah: " + e.message, true); }
 }
 
 async function kbTts(id){
-  toast("合成中…");
-  try { await api("/api/koubo/tts", {method:"POST", body: JSON.stringify({id})}); await kbLoad(true); toast("合成完成"); }
-  catch(e){ toast("合成失败: " + e.message, true); }
+  toast("Menyintesis…");
+  try { await api("/api/koubo/tts", {method:"POST", body: JSON.stringify({id})}); await kbLoad(true); toast("Sintesis selesai"); }
+  catch(e){ toast("Sintesis gagal: " + e.message, true); }
 }
 
 async function kbSave(id){
   const ta = document.querySelector(`.kbText[data-id="${id}"]`);
-  try { await api("/api/koubo/seg", {method:"POST", body: JSON.stringify({id, text: ta.value})}); await kbLoad(true); toast("已保存"); }
-  catch(e){ toast("保存失败: " + e.message, true); }
+  try { await api("/api/koubo/seg", {method:"POST", body: JSON.stringify({id, text: ta.value})}); await kbLoad(true); toast("Tersimpan"); }
+  catch(e){ toast("Gagal menyimpan: " + e.message, true); }
 }
 
 async function kbAction(id){
   try { await api("/api/koubo/action", {method:"POST", body: JSON.stringify({id})}); await kbLoad(true); }
-  catch(e){ toast("动作生成失败: " + e.message, true); }
+  catch(e){ toast("Gagal buat aksi: " + e.message, true); }
 }
 
 async function kbAudition(id){
   const s = (kb.state.segments || []).find(x => x.id === id);
-  if (!s || !s.takes || !s.takes.length) return toast("先合成", true);
+  if (!s || !s.takes || !s.takes.length) return toast("sintesis dulu", true);
   const k = s.selected == null ? 0 : s.selected;
   const a = new Audio("/api/koubo/audio/" + encodeURIComponent(s.takes[k].file));
   a.play();
@@ -3395,22 +3395,22 @@ async function kbAudition(id){
 
 async function kbSelect(id, k){
   try { await api("/api/koubo/select", {method:"POST", body: JSON.stringify({id, take: parseInt(k, 10)})}); await kbLoad(true); }
-  catch(e){ toast("切换失败: " + e.message, true); }
+  catch(e){ toast("Gagal ganti: " + e.message, true); }
 }
 
 async function kbPlay(id){
   try { await api("/api/koubo/play", {method:"POST", body: JSON.stringify({id})}); }
-  catch(e){ toast("播放失败: " + e.message, true); }
+  catch(e){ toast("Gagal memutar: " + e.message, true); }
 }
 
 async function kbPlayAll(){
   const gap = parseFloat($("kbGap").value || "0");
-  try { await api("/api/koubo/play_all", {method:"POST", body: JSON.stringify({gap})}); toast("开始连播"); kbLoad(true); }
-  catch(e){ toast("连播失败: " + e.message, true); }
+  try { await api("/api/koubo/play_all", {method:"POST", body: JSON.stringify({gap})}); toast("Mulai putar berurutan"); kbLoad(true); }
+  catch(e){ toast("Gagal putar berurutan: " + e.message, true); }
 }
 
 async function kbStop(){
-  try { await api("/api/koubo/stop", {method:"POST"}); toast("已停止"); } catch(e){}
+  try { await api("/api/koubo/stop", {method:"POST"}); toast("Dihentikan"); } catch(e){}
 }
 
 $("btnKoubo").addEventListener("click", ()=>{
@@ -3423,14 +3423,14 @@ $("btnKouboX").addEventListener("click", ()=>$("koubo").classList.remove("open")
 $("kbSplit").addEventListener("click", kbSplit);
 $("kbTtsAll").addEventListener("click", async ()=>{
   try { const r = await api("/api/koubo/tts_all", {method:"POST", body: JSON.stringify({only_missing:true})});
-        toast(r.total ? `开始合成 ${r.total} 段` : "没有需要合成的段"); await kbLoad(true); }
-  catch(e){ toast("批量合成失败: " + e.message, true); }
+        toast(r.total ? `Mulai sintesis ${r.total}  bagian` : "Tidak ada bagian yang perlu disintesis"); await kbLoad(true); }
+  catch(e){ toast("Sintesis massal gagal: " + e.message, true); }
 });
 $("kbPlayAll").addEventListener("click", kbPlayAll);
 $("kbStop").addEventListener("click", kbStop);
 $("kbActionsAll").addEventListener("click", async ()=>{
-  try { const r = await api("/api/koubo/actions_all", {method:"POST"}); toast("动作生成完成" + (r.errors && r.errors.length ? "（部分失败）" : "")); await kbLoad(true); }
-  catch(e){ toast("批量失败: " + e.message, true); }
+  try { const r = await api("/api/koubo/actions_all", {method:"POST"}); toast("Aksi selesai dibuat" + (r.errors && r.errors.length ? " (sebagian gagal)" : "")); await kbLoad(true); }
+  catch(e){ toast("Gagal massal: " + e.message, true); }
 });
 $("kbList").addEventListener("click", e=>{
   const b = e.target.closest("button[data-act]"); if (!b) return;
@@ -3445,8 +3445,8 @@ $("kbList").addEventListener("change", e=>{
   const sel = e.target.closest("select.kbTake"); if (!sel) return;
   kbSelect(sel.dataset.id, sel.value);
 });
-const _kbStopBtn = $("btnCmdStop"); _kbStopBtn && _kbStopBtn.addEventListener("click", async ()=>{ try{ await api("/api/cmd/stop",{method:"POST"}); toast("已停止动作并清空队列"); }catch(e){ toast("失败: "+e.message,true); } });
-$("btnCmdClear").addEventListener("click", async ()=>{ try{ const r=await api("/api/cmd/clear",{method:"POST"}); toast("已清空 "+r.cleared+" 条待发动作"); }catch(e){ toast("失败: "+e.message,true); } });
+const _kbStopBtn = $("btnCmdStop"); _kbStopBtn && _kbStopBtn.addEventListener("click", async ()=>{ try{ await api("/api/cmd/stop",{method:"POST"}); toast("Aksi dihentikan dan antrean dikosongkan"); }catch(e){ toast("gagal: "+e.message,true); } });
+$("btnCmdClear").addEventListener("click", async ()=>{ try{ const r=await api("/api/cmd/clear",{method:"POST"}); toast("Dikosongkan "+r.cleared+"  aksi dalam antrean"); }catch(e){ toast("gagal: "+e.message,true); } });
 $("kbCmdHead") && $("kbCmdHead").addEventListener("click", ()=>{
   KB_CMD_OPEN = !KB_CMD_OPEN;
   try{ localStorage.setItem(KB_CMD_OPEN_KEY, KB_CMD_OPEN ? "1" : "0"); }catch(e){}
@@ -3481,10 +3481,10 @@ async function loadChoreo(){
       $("chOrder").value = (d.step_order === "order") ? "order" : "random";
     const st = d.state || {};
     $("chState").textContent = st.running
-      ? `运行中 · 「${st.group || "-"}」第 ${st.step || 0} 步 · 已跑 ${st.runs || 0} 组`
-      : `未运行 · ${(d.groups || []).length} 组 / ${(d.groups || []).reduce((n,g)=>n+((g.steps||[]).length),0)} 步`;
+      ? `Berjalan · [${st.group || "-"}] ${st.step || 0}  langkah · telah jalan ${st.runs || 0} grup`
+      : `Tidak berjalan · ${(d.groups || []).length} grup / ${(d.groups || []).reduce((n,g)=>n+((g.steps||[]).length),0)}  langkah`;
     renderChoreo();
-  }catch(e){ $("chState").textContent = "加载失败: " + (e.message || e); }
+  }catch(e){ $("chState").textContent = "Gagal memuat: " + (e.message || e); }
 }
 
 function renderChoreo(){
@@ -3497,7 +3497,7 @@ function renderChoreo(){
   if (!groups.length){
     const d = document.createElement("div");
     d.style.cssText = "color:var(--dim);font-size:12px";
-    d.textContent = "还没有动作组 —— 下面填组名 + 每行一条动作，点「＋ 添加组」。";
+    d.textContent = "Belum ada grup aksi —— isi nama grup di bawah + satu aksi per baris, klik[＋ Tambah grup].";
     box.appendChild(d); return;
   }
   for (const g of groups){
@@ -3508,19 +3508,19 @@ function renderChoreo(){
     const nm = document.createElement("b"); nm.style.cssText = "color:#DFBE96;font-size:13px";
     nm.textContent = g.name || g.id;
     const cnt = document.createElement("span"); cnt.style.cssText = "color:var(--dim);font-size:11px";
-    cnt.textContent = `${(g.steps || []).length} 步`;
+    cnt.textContent = `${(g.steps || []).length}  langkah`;
     const sp = document.createElement("span"); sp.style.flex = "1";
-    const bRun = document.createElement("button"); bRun.className = "ghost"; bRun.textContent = "▶ 试跑"; bRun.style.fontSize = "11px";
+    const bRun = document.createElement("button"); bRun.className = "ghost"; bRun.textContent = "▶ Uji jalan"; bRun.style.fontSize = "11px";
     const bDel = document.createElement("button"); bDel.className = "ghost"; bDel.textContent = "🗑"; bDel.style.fontSize = "11px";
     bRun.addEventListener("click", async ()=>{
-      try{ await api("/api/choreo/run_once", {method:"POST", body: JSON.stringify({group_id: g.id})}); toast(`试跑「${g.name||g.id}」`); }
-      catch(e){ toast("试跑失败: " + (e.message||e), true); }
+      try{ await api("/api/choreo/run_once", {method:"POST", body: JSON.stringify({group_id: g.id})}); toast(`Uji jalan[${g.name||g.id}]`); }
+      catch(e){ toast("Uji jalan gagal: " + (e.message||e), true); }
       setTimeout(loadChoreo, 1500);
     });
     bDel.addEventListener("click", ()=>{
-      if (!confirm(`删除动作组「${g.name || g.id}」?`)) return;
+      if (!confirm(`Hapus grup aksi[${g.name || g.id}]?`)) return;
       CH.groups = CH.groups.filter(x => x.id !== g.id);
-      renderChoreo(); saveChoreo(); toast("已删除并保存");
+      renderChoreo(); saveChoreo(); toast("Dihapus dan disimpan");
     });
     head.append(nm, cnt, sp, bRun, bDel);
     const steps = document.createElement("div");
@@ -3553,7 +3553,7 @@ function chPickSources(){
 function chPickTargets(){
   const box = $("chPickDst"); if (!box) return;
   const cur = box.value;
-  const opts = ['<option value="__new__">新组（草稿）</option>']
+  const opts = ['<option value="__new__">Grup baru (draf)</option>']
     .concat((CH.groups || []).map(g => `<option value="${chEsc(g.id)}">${chEsc(g.name || g.id)}</option>`));
   box.innerHTML = opts.join("");
   if (cur && [...box.options].some(o => o.value === cur)) box.value = cur;
@@ -3567,7 +3567,7 @@ function chPickRender(){
   if (!items.length){
     const t = document.createElement("span");
     t.style.cssText = "color:var(--dim);font-size:12px";
-    t.textContent = "这一组没有可选动作";
+    t.textContent = "Grup ini tidak punya aksi yang bisa dipilih";
     box.appendChild(t); return;
   }
   for (const it of items){
@@ -3588,14 +3588,14 @@ function chPickAdd(cmd){
     const ta = $("chSteps"); if (!ta) return;
     ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, "") + "\n" : "") + cmd;
     ta.scrollTop = ta.scrollHeight;
-    toast("已加入草稿：" + cmd);
+    toast("Ditambahkan ke draf: " + cmd);
   }else{
     const g = (CH.groups || []).find(x => String(x.id) === String(dst));
     if (!g) return;
     g.steps = (g.steps || []).concat([{cmd, gap_s: null}]);
     renderChoreo();
     saveChoreo();
-    toast(`已加入并保存「${g.name || g.id}」：${cmd}`);
+    toast(`Ditambahkan dan disimpan ke[${g.name || g.id}]: ${cmd}`);
   }
 }
 
@@ -3608,9 +3608,9 @@ async function saveChoreo(){
       step_order: ($("chOrder") && $("chOrder").value) || "random",
     };
     const r = await api("/api/choreo/save", {method:"POST", body: JSON.stringify(payload)});
-    toast(`已保存 ${r.groups} 组 / ${r.steps} 步`);
+    toast(`Tersimpan ${r.groups} grup / ${r.steps}  langkah`);
     await loadChoreo();
-  }catch(e){ toast("保存失败: " + (e.message||e), true); }
+  }catch(e){ toast("Gagal menyimpan: " + (e.message||e), true); }
 }
 
 /* 🎬 编排现在是快捷指令里的一个子页签(2026-11-01 用户要求并入) */
@@ -3642,8 +3642,8 @@ $("chSave") && $("chSave").addEventListener("click", saveChoreo);
 $("chAdd") && $("chAdd").addEventListener("click", async ()=>{
   const name = ($("chName").value || "").trim();
   const raw = ($("chSteps").value || "").split("\n").map(x => x.trim()).filter(Boolean);
-  if (!name) return toast("先填组名", true);
-  if (!raw.length) return toast("先填步骤（每行一条动作）", true);
+  if (!name) return toast("isi nama grup dulu", true);
+  if (!raw.length) return toast("isi langkah dulu (satu aksi per baris)", true);
   CH.groups = (CH.groups || []).concat([{
     id: "g" + Date.now().toString(36),
     name,
@@ -3652,20 +3652,20 @@ $("chAdd") && $("chAdd").addEventListener("click", async ()=>{
   $("chName").value = ""; $("chSteps").value = "";
   renderChoreo();
   await saveChoreo();                       // 2026-11-01: 添加后立刻落盘, 不用再点保存
-  toast("已添加并保存：" + name);
+  toast("Ditambahkan dan disimpan: " + name);
 });
 $("chStart") && $("chStart").addEventListener("click", async ()=>{
   try{
-       if (typeof RND !== "undefined" && RND && RND.on){ RND.stop(); toast("已先停掉 🎲 随机表演（避免两边抢动作）"); }
+       if (typeof RND !== "undefined" && RND && RND.on){ RND.stop(); toast("Dihentikan dulu 🎲 Aksi acak (supaya tidak berebut aksi)"); }
        await saveChoreo(); const r = await api("/api/choreo/start", {method:"POST", body:"{}"});
-       toast(`🎬 编排开始（${r.groups} 组 · 组内${(($("chOrder")||{}).value === "order") ? "按顺序" : "随机"}）`);
+       toast(`🎬 Koreografi mulai (${r.groups} grup · dalam grup${(($("chOrder")||{}).value === "order") ? "Berurutan" : "Acak"})`);
        setTimeout(loadChoreo, 300); }
-  catch(e){ toast("启动失败: " + (e.message||e), true); }
+  catch(e){ toast("Gagal mulai: " + (e.message||e), true); }
 });
 $("chStop") && $("chStop").addEventListener("click", async ()=>{
   try{ const r = await api("/api/choreo/stop", {method:"POST", body:"{}"});
-       toast(`🎬 编排已停（本场跑了 ${r.runs} 组）`); setTimeout(loadChoreo, 200); }
-  catch(e){ toast("停止失败: " + (e.message||e), true); }
+       toast(`🎬 Koreografi berhenti (sesi ini jalan ${r.runs} grup)`); setTimeout(loadChoreo, 200); }
+  catch(e){ toast("Gagal berhenti: " + (e.message||e), true); }
 });
 setInterval(()=>{ if ($("choreo") && $("choreo").style.display !== "none") loadChoreo(); }, 2500);
 

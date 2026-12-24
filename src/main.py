@@ -24,22 +24,22 @@ def main() -> int:
     url = f"http://{args.host}:{port}/stage"
 
     print()
-    print("  Vidu S2 组件版数字人(源码 DEV)")
+    print("  Kinalive · Host Digital (Vidu S2)")
     print(f"  → {url}")
-    print(f"  会话端点: https://{(conf.get('vidu') or {}).get('host')}  (组件版 /live/s_avatar/component)")
+    print(f"  Endpoint sesi: https://{(conf.get('vidu') or {}).get('host')}  (/live/s_avatar/component)")
     print(f"  LLM    : {(conf.get('llm') or {}).get('base_url')}  {(conf.get('llm') or {}).get('model')}")
     tts_conf = conf.get("tts") or {}
     _prov = str(tts_conf.get("provider") or "omnivoice").strip().lower()
     if _prov in ("say", "macos"):
-        print(f"  TTS    : macOS say(本机)  音色={tts_conf.get('voice') or tts_conf.get('say_voice') or 'Tingting'}")
+        print(f"  TTS    : macOS say(lokal)  suara={tts_conf.get('voice') or tts_conf.get('say_voice') or 'Tingting'}")
     elif _prov in ("edge", "edge-tts"):
-        print(f"  TTS    : edge-tts(微软在线)  音色={tts_conf.get('voice') or tts_conf.get('edge_voice') or '晓晓'}")
+        print(f"  TTS    : edge-tts (online)  suara={tts_conf.get('voice') or tts_conf.get('edge_voice') or 'id-ID-GadisNeural'}")
     elif _prov in ("mlx", "mlx-audio"):
-        print(f"  TTS    : MLX OmniVoice(本机 Apple Silicon)  音色={tts_conf.get('voice') or 'mlx_default'}")
+        print(f"  TTS    : MLX OmniVoice(lokal Apple Silicon)  suara={tts_conf.get('voice') or 'mlx_default'}")
     elif _prov in ("siliconflow", "cosyvoice", "sf"):
-        print(f"  TTS    : siliconflow(CosyVoice2)  音色={tts_conf.get('voice') or tts_conf.get('sf_voice') or 'bella'}")
+        print(f"  TTS    : siliconflow(CosyVoice2)  suara={tts_conf.get('voice') or tts_conf.get('sf_voice') or 'bella'}")
     else:
-        print(f"  TTS    : {tts_conf.get('omnivoice_base')}  音色={tts_conf.get('voice')}")
+        print(f"  TTS    : {tts_conf.get('omnivoice_base')}  suara={tts_conf.get('voice')}")
     print()
 
     if not args.no_browser:
