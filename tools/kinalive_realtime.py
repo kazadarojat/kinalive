@@ -339,6 +339,7 @@ def ensure_voice(args) -> dict:
     wanted_backend = args.backend or current_backend or "cpu"
     if current_backend != wanted_backend:
         http_json("PATCH", "/settings?wait_ms=3000", {"global": {"backend": wanted_backend}})
+        current_backend = wanted_backend
     log(f"[VoiceLive] backend: {wanted_backend}")
 
     chunk = apply_voice_tuning(args)
@@ -357,30 +358,74 @@ def ensure_voice(args) -> dict:
     log(f"[VoiceLive] rute langsung: {mic['name']}  ->  {out['name']}")
 
     status = http_json("GET", "/status")
-    if status.get("state") != "running":
-        t0 = time.time()
+
+    def _start_with_backend(backend: str) -> tuple[dict | None, Exception | None]:
+        nonlocal current_backend
+        if current_backend != backend:
+            http_json("PATCH", "/settings?wait_ms=3000", {"global": {"backend": backend}})
+            current_backend = backend
         try:
             http_json("POST", "/start?wait_ms=15000", {})
-        except Exception as first_err:
-            if wanted_backend == "directml":
-                log(f"[VoiceLive] DirectML gagal ({first_err}); fallback ke CPU.")
-                http_json("PATCH", "/settings?wait_ms=3000", {"global": {"backend": "cpu"}})
-                wanted_backend = "cpu"
-                http_json("POST", "/start?wait_ms=15000", {})
-            else:
-                raise
-        status = http_json("GET", "/status")
-        while status.get("state") == "loading" and time.time() - t0 < 60:
+        except Exception as exc:
+            return None, exc
+        t0 = time.time()
+        st = http_json("GET", "/status")
+        while st.get("state") == "loading" and time.time() - t0 < 60:
+            time.sleep(0.25)
+            st = http_json("GET", "/status")
+        return st, None
+
+    state = status.get("state")
+    actual_backend = ((status.get("engine") or {}).get("backend")
+                      or current_backend)
+    if state == "running" and wanted_backend and actual_backend != wanted_backend:
+        log(f"[VoiceLive] konversi berjalan dengan backend {actual_backend}; "
+            f"mulai ulang dengan {wanted_backend}")
+        try:
+            http_json("POST", "/stop?wait_ms=3000", {}, timeout=10)
+        except Exception as exc:
+            log(f"[VoiceLive] peringatan stop backend lama: {exc}")
+        wait_until = time.time() + 6.0
+        while time.time() < wait_until:
             time.sleep(0.25)
             status = http_json("GET", "/status")
-        if status.get("state") != "running":
-            raise RuntimeError(f"VoiceLive gagal mulai: state={status.get('state')} "
-                               f"error={status.get('last_error')}")
+            if status.get("state") not in ("running", "loading"):
+                break
+        state = status.get("state")
+    elif state == "loading":
+        wait_until = time.time() + 60.0
+        while status.get("state") == "loading" and time.time() < wait_until:
+            time.sleep(0.25)
+            status = http_json("GET", "/status")
+        state = status.get("state")
+        actual_backend = ((status.get("engine") or {}).get("backend")
+                          or current_backend)
+
+    pre_error = str(status.get("last_error") or "")
+    if (wanted_backend == "directml" and state == "error"
+            and ("out of memory" in pre_error.lower() or "oom" in pre_error.lower())):
+        log(f"[VoiceLive] DirectML sebelumnya gagal ({pre_error}); memakai CPU.")
+        wanted_backend = "cpu"
+
+    if status.get("state") != "running":
+        status, err = _start_with_backend(wanted_backend)
+        if err is not None or status is None or status.get("state") != "running":
+            reason = err if err is not None else f"state={status.get('state')} error={status.get('last_error')}"
+            if wanted_backend == "directml":
+                log(f"[VoiceLive] DirectML gagal ({reason}); fallback ke CPU.")
+                wanted_backend = "cpu"
+                status, err = _start_with_backend("cpu")
+            if err is not None:
+                raise err
+            if status is None or status.get("state") != "running":
+                raise RuntimeError(f"VoiceLive gagal mulai: state={status.get('state') if status else None} "
+                                   f"error={status.get('last_error') if status else err}")
         if not args.no_tune:
             status, chunk = stabilize_voice(chunk)
 
     engine = status.get("engine") or {}
     perf = status.get("perf") or {}
+    actual_backend = engine.get("backend") or wanted_backend
     latency_ms = float(engine.get("latency_sec") or 0) * 1000
     proc_ms = float(perf.get("proc_ms_p50") or 0)
     total_ms = estimate_total_ms(status)
@@ -392,7 +437,7 @@ def ensure_voice(args) -> dict:
         log("  Untuk live di Kinalive, pasang VB-Cable agar audio bisa diambil dari CABLE Output.")
     else:
         log("  Output ke CABLE Input; di tab Live Kinalive pilih perangkat audio CABLE Output.")
-    return {"model": model_id, "backend": wanted_backend, "mic": mic["name"],
+    return {"model": model_id, "backend": actual_backend, "mic": mic["name"],
             "out": out["name"], "cable": cable, "server_pid": server_pid,
             "chunk_sec": chunk, "engine_ms": latency_ms, "total_ms": total_ms}
 

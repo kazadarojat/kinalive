@@ -1,6 +1,7 @@
 """Tes komposisi frame, perintah FFmpeg, dan streaming FLV lokal."""
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import time
@@ -14,7 +15,7 @@ if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 
 from kinalive_stream import (  # noqa: E402
-    RtmpStreamer, build_ffmpeg_command, compose_frame, find_ffmpeg,
+    RtmpStreamer, build_ffmpeg_command, compose_frame, find_ffmpeg, x264_threads,
 )
 
 
@@ -60,6 +61,32 @@ class CommandTest(unittest.TestCase):
         self.assertIn("audio=CABLE Output (VB-Audio Virtual Cable)", cmd)
         self.assertIn("aac", cmd)
         self.assertEqual(cmd.count("-map"), 2)
+
+    def test_command_caps_x264_threads(self):
+        cmd = build_ffmpeg_command("ffmpeg", "rtmp://host/app/key", (720, 1280), 30, None, 4000)
+        self.assertIn("-threads", cmd)
+        idx = cmd.index("-threads")
+        self.assertLess(idx, cmd.index("libx264"))
+        self.assertEqual(cmd[idx + 1], str(x264_threads()))
+        self.assertGreaterEqual(x264_threads(), 2)
+        self.assertLessEqual(x264_threads(), 4)
+
+    def test_x264_threads_env_override(self):
+        old = os.environ.get("KINALIVE_X264_THREADS")
+        try:
+            os.environ["KINALIVE_X264_THREADS"] = "3"
+            self.assertEqual(x264_threads(), 3)
+            cmd = build_ffmpeg_command("ffmpeg", "rtmp://host/app/key", (720, 1280), 30, None, 4000)
+            self.assertEqual(cmd[cmd.index("-threads") + 1], "3")
+            os.environ["KINALIVE_X264_THREADS"] = "999"
+            self.assertEqual(x264_threads(), 16)
+            os.environ["KINALIVE_X264_THREADS"] = "bukan angka"
+            self.assertGreaterEqual(x264_threads(), 2)
+        finally:
+            if old is None:
+                os.environ.pop("KINALIVE_X264_THREADS", None)
+            else:
+                os.environ["KINALIVE_X264_THREADS"] = old
 
 
 class StreamTest(unittest.TestCase):

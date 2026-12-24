@@ -17,11 +17,41 @@ try:
 except ImportError:  # saat diimpor sebagai tools.kinalive_voice
     from tools import kinalive_realtime as rt
 
+VOICE_CHUNK_STEPS = (0.06, 0.07, 0.08)
+
+
+def next_voice_chunk(status: dict, prev_overruns: int = 0,
+                     prev_dropped_ms: float = 0.0) -> float | None:
+    """Tentukan chunk berikutnya (detik) agar suara tidak patah-patah."""
+    try:
+        chunk_ms = float(status.get("chunk_ms") or 0.0)
+    except Exception:
+        return None
+    if chunk_ms <= 0.0 or chunk_ms >= 79.5:
+        return None
+    overruns = int(status.get("overruns") or 0)
+    dropped = float(status.get("dropped_ms") or 0.0)
+    if overruns > prev_overruns or dropped > prev_dropped_ms + 1.0:
+        return 0.08
+    proc50 = float(status.get("proc_ms") or 0.0)
+    proc99 = float(status.get("proc_p99") or 0.0)
+    overloaded = (proc50 > 0.84 * chunk_ms
+                  or (proc99 > 0.0 and proc99 > 0.96 * chunk_ms))
+    if overloaded:
+        for step in VOICE_CHUNK_STEPS:
+            if step * 1000.0 > chunk_ms + 0.5:
+                return step
+        return 0.08
+    return None
+
 
 class VoiceService:
     def __init__(self, log: Callable[[str], None] | None = None):
         self.log = log or (lambda _m: None)
         self.server_pid: int | None = None
+        self._watch_chunk_ms: float | None = None
+        self._watch_overruns = 0
+        self._watch_dropped = 0.0
 
     def _say(self, msg: str) -> None:
         self.log(msg)
@@ -76,6 +106,7 @@ class VoiceService:
         if self.server_pid:
             state["vc_pid"] = self.server_pid
         rt.save_state(state)
+        self._reset_watch()
         return result
 
     def upload_model(self, path: str) -> str:
@@ -99,6 +130,7 @@ class VoiceService:
 
     def stop_conversion(self) -> None:
         self._bind_log()
+        self._reset_watch()
         if not rt.server_up():
             return
         try:
@@ -106,6 +138,11 @@ class VoiceService:
             self._say("[Suara] Konversi dihentikan; mikrofon dan output dilepas.")
         except Exception as exc:
             self._say(f"[Suara] Gagal menghentikan konversi: {exc}")
+
+    def _reset_watch(self) -> None:
+        self._watch_chunk_ms = None
+        self._watch_overruns = 0
+        self._watch_dropped = 0.0
 
     def status(self) -> dict:
         if not rt.server_up():
@@ -133,6 +170,9 @@ class VoiceService:
             "backend": eng.get("backend"),
             "chunk_ms": chunk_sec * 1000.0,
             "proc_ms": float(perf.get("proc_ms_p50") or 0.0),
+            "proc_p99": float(perf.get("proc_ms_p99") or 0.0),
+            "proc_max": float(perf.get("proc_ms_max") or 0.0),
+            "blocks": int(perf.get("blocks") or 0),
             "total_ms": rt.estimate_total_ms(st),
             "overruns": int(perf.get("deadline_misses") or 0),
             "dropped_ms": float(perf.get("input_dropped_ms") or 0.0),
@@ -140,6 +180,45 @@ class VoiceService:
             "output_device": name_by_id.get(str(out_dev), out_dev),
             "last_error": st.get("last_error"),
         }
+
+    def poll_status(self) -> dict:
+        """Ambil status dan naikkan chunk otomatis bila CPU mulai kewalahan."""
+        status = self.status()
+        if not status.get("server") or status.get("error"):
+            return status
+        if status.get("state") != "running":
+            self._watch_chunk_ms = None
+            return status
+        chunk_ms = float(status.get("chunk_ms") or 0.0)
+        overruns = int(status.get("overruns") or 0)
+        dropped = float(status.get("dropped_ms") or 0.0)
+        if self._watch_chunk_ms is None or abs(chunk_ms - self._watch_chunk_ms) > 0.5:
+            self._watch_chunk_ms = chunk_ms
+            self._watch_overruns = overruns
+            self._watch_dropped = dropped
+            return status
+        target = next_voice_chunk(status, self._watch_overruns, self._watch_dropped)
+        self._watch_overruns = overruns
+        self._watch_dropped = dropped
+        if target is None or target * 1000.0 <= chunk_ms + 0.5:
+            return status
+        try:
+            rt.http_json("PATCH", "/settings?wait_ms=8000",
+                         {"model": {"chunk_sec": round(float(target), 2)}})
+        except Exception as exc:
+            self._say(f"[Suara] Gagal menyesuaikan chunk otomatis: {exc}")
+            return status
+        self._watch_chunk_ms = target * 1000.0
+        self._watch_overruns = overruns
+        self._watch_dropped = dropped
+        status["chunk_ms"] = target * 1000.0
+        status["adapted_chunk_ms"] = round(target * 1000.0)
+        self._say(
+            f"[Suara] CPU sibuk (proses {float(status.get('proc_ms') or 0):.0f} ms, "
+            f"overrun {overruns}, drop {dropped:.0f} ms); chunk dinaikkan otomatis "
+            f"ke {target * 1000.0:.0f} ms agar suara tidak patah-patah."
+        )
+        return status
 
     def shutdown(self) -> None:
         """Hentikan konversi dan matikan server bila aplikasi yang menyalakannya."""

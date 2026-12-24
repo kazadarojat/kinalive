@@ -31,6 +31,17 @@ Saat pertama dibuka:
 - Pose tubuh dihaluskan berlapis (filter One Euro pada inferensi + interpolasi antar frame), sehingga medan warp tidak melonjak tiap 80 ms.
 - Daftar kamera dan tombol Segarkan dinonaktifkan saat kamera menyala; hentikan kamera dulu untuk mengganti perangkat.
 
+## Perbaikan delay dan patah-patah (akar masalah)
+
+- **Kamera tidak lagi memblokir pipeline**: pembacaan `cap.read()` yang lambat dipindah ke thread `Kinalive.Camera` (`CameraGrabber`). Pipeline selalu mengambil frame **terbaru**; frame lama yang menumpuk di buffer kamera/driver dibuang, bukan diproses berurutan.
+- **Inferensi pose tidak lagi membuat frame tersendat**: MediaPipe Pose berjalan di worker `Kinalive.BodyInfer` dengan satu slot frame terbaru (`async_infer=True`). Warp tubuh tetap di thread utama, memakai pose terakhir yang dihaluskan `BodyStabilizer`.
+- **Swap wajah dan rambut lebih ringan**: komposit kontur memakai `cv2.blendLinear` pada ROI Face Oval, refine memakai ROI yang sama, dan pencocokan warna rambut menghitung LAB langsung dengan cache statistik target + blur mask yang diperkecil. Hasil tetap sama, waktu proses turun kira-kira setengahnya.
+- **Pratinjau UI tidak menumpuk**: pipeline hanya menyimpan frame RGB terbaru; GUI mengambilnya lewat timer 30 ms. Bila GUI sempat sibuk, frame yang tertunda diganti frame terbaru sehingga tidak ada antrean yang membuat tampilan tertinggal.
+- **Encoder tidak merebut CPU**: FFmpeg `libx264` dibatasi thread-nya (default 2–4, bisa diatur lewat `KINALIVE_X264_THREADS`) agar RVC dan MediaPipe tetap dapat CPU.
+- **DirectML gagal tidak menggantung**: bila start DirectML mengembalikan HTTP 200 tetapi engine berakhir `error` (termasuk OOM), atau start melempar error, `ensure_voice` otomatis berpindah ke CPU dan mencatat alasannya. Konversi lama dengan backend berbeda juga dihentikan lalu dimulai ulang dengan backend yang diminta.
+- **Chunk suara menyesuaikan sendiri saat CPU sibuk**: watchdog di `VoiceService.poll_status` memantau overrun/drop dan `proc_ms` tiap polling. Chunk dinaikkan bertahap 60 → 70 → 80 ms (atau langsung 80 ms saat overrun/drop baru) supaya suara tidak patah-patah; UI menampilkan "Chunk dinaikkan otomatis...".
+- **Model wajah lama dibersihkan**: saat foto sumber diganti, engine/tracker lama ditutup sebelum model baru dipakai agar tidak bocor memori/VRAM.
+
 ## Tiga tab utama
 
 ### 1. Tubuh & Wajah
@@ -48,10 +59,10 @@ Cara kerja singkat: sebelum tracking, `enhance_low_light` (adaptif, ±10 ms di 6
 ### 2. Suara
 
 - **Model suara** — pilih model RVC terpasang; **Segarkan** memuat daftar dari server VoiceLive; **Impor .pth...** mengunggah model baru dari `assets\local\voice\` atau lokasi lain.
-- **Backend** — CPU (disarankan, hemat GPU) atau DirectML (opsional; otomatis fallback ke CPU bila gagal).
-- **Chunk suara** — 60 ms (tercepat), 70 ms, atau 80 ms (aman).
+- **Backend** — CPU (disarankan, hemat GPU) atau DirectML (opsional). Bila DirectML gagal saat start — termasuk OOM yang baru muncul setelah HTTP 200 — aplikasi otomatis fallback ke CPU dan menampilkan alasannya di log.
+- **Chunk suara** — 60 ms (tercepat), 70 ms, atau 80 ms (aman). Saat konversi berjalan, watchdog dapat menaikkan chunk otomatis ke 70/80 ms (atau langsung 80 ms) bila mendeteksi overrun, drop, atau proses terlalu dekat batas waktu; pilihan manual tetap dipakai sebagai titik awal.
 - **Thread CPU** — 8 default untuk laptop ini.
-- **Mulai Suara / Stop Suara** — menyalakan server VCClient headless jika belum jalan, memilih model, mengatur tuning low-latency (crossfade 10 ms, SOLA 10 ms), lalu memulai konversi. Status menampilkan latensi total, proses, rute perangkat, overrun/drop.
+- **Mulai Suara / Stop Suara** — menyalakan server VCClient headless jika belum jalan, memilih model, mengatur tuning low-latency (crossfade 10 ms, SOLA 10 ms), lalu memulai konversi. Status menampilkan latensi total, proses, overrun/drop, dan pemberitahuan bila chunk dinaikkan otomatis.
 
 Tanpa VB-Cable, hasil suara keluar ke speaker. Untuk live, pasang VB-Cable (installer di `voicelive\drivers\VBCABLE_Driver_Pack46\`; klik kanan `VBCABLE_Setup_x64.exe` → Run as administrator, restart PC). Aplikasi otomatis memilih **CABLE Input** sebagai output suara.
 
@@ -62,7 +73,7 @@ Tanpa VB-Cable, hasil suara keluar ke speaker. Untuk live, pasang VB-Cable (inst
 - **Ukuran video** — 9:16 `720x1280` (disarankan) atau `1080x1920`; rasio kamera 4:3 diubah ke kanvas vertikal dengan latar blur. Pilihan **Sesuai kamera** menjaga rasio asli.
 - **Bitrate video** — 1500–8000 kbps (default 4500; 4000–6000 cocok untuk 720p/1080p vertikal).
 - **Sertakan audio dari perangkat** — mengambil suara dari `CABLE Output (VB-Audio Virtual Cable)` lewat FFmpeg dshow. Bila VB-Cable belum terpasang, matikan opsi ini agar live tetap jalan tanpa audio.
-- **Mulai Live / Stop Live** — hanya aktif setelah kamera menyala. FFmpeg meng-encode H.264 `veryfast/zerolatency`, yuv420p, GOP 2 detik, AAC 160 kbps 48 kHz stereo.
+- **Mulai Live / Stop Live** — hanya aktif setelah kamera menyala. FFmpeg meng-encode H.264 `veryfast/zerolatency`, yuv420p, GOP 2 detik, AAC 160 kbps 48 kHz stereo. Thread `libx264` dibatasi (default 2–4; ubah lewat `KINALIVE_X264_THREADS`) dan writer hanya memakai frame terbaru agar encoder tidak membebani suara/pose.
 
 ## Alur live TikTok / IG / YouTube (tanpa OBS)
 
@@ -110,7 +121,7 @@ Kesimpulan: jalur yang layak adalah **reshape tubuh 2D berbasis pose + segmentas
 - Pengaturan aplikasi: `.cache/kinalive-app.json` (lokasi dapat diganti lewat env `KINALIVE_APP_SETTINGS`). Stream key tidak disimpan.
 - Log suara: `logs\vcclient-realtime.log`.
 - Status suara saat aplikasi tidak terbuka: `python tools\kinalive_realtime.py status` (opsional, warisan CLI).
-- Variabel lingkungan tuning: `KINALIVE_BODY_MS` (default 80), `KINALIVE_FACE_TRACK_MS` (default 33), `KINALIVE_MPEG` tidak dipakai; untuk FFmpeg gunakan `KINALIVE_FFMPEG`.
+- Variabel lingkungan tuning: `KINALIVE_BODY_MS` (default 80), `KINALIVE_FACE_TRACK_MS` (default 33), `KINALIVE_X264_THREADS` (batas thread encoder; default 2–4), `KINALIVE_FFMPEG` (lokasi ffmpeg).
 
 ## Struktur proyek
 
@@ -126,7 +137,7 @@ Kinalive/
 ├─ tools/kinalive_stream.py    Streaming FFmpeg RTMP (video + audio dshow)
 ├─ tools/kinalive_realtime.py  Orkestrator suara/CLI (dipakai layanan suara)
 ├─ tools/selfcheck.py          Cek mandiri offline
-├─ tests/                      41 tes unit (tubuh, wajah, kontur, rambut, pencahayaan, stabilizer, kamera, stream, UI offscreen)
+├─ tests/                      67 tes unit (tubuh async, wajah, kontur, rambut, pencahayaan, stabilizer, kamera async, fallback suara, chunk adaptif, stream, UI offscreen)
 ├─ assets/local/models/pose/   pose_landmarker_lite.task (diunduh otomatis, lokal)
 ├─ assets/local/models/face/   face_landmarker.task + hair_segmenter.tflite (diunduh otomatis, lokal)
 ├─ assets/local/face/          kina_face.png (foto wajah referensi, lokal)
@@ -148,25 +159,26 @@ facelive\venv\Scripts\python.exe -m unittest discover -s tests -v
 python tools\selfcheck.py
 ```
 
-- Tes unit mencakup warp pinggang/panjang kaki, parser landmark wajah, komposisi frame 9:16, perintah FFmpeg, streaming FLV lokal, dan smoke test UI offscreen (`QT_QPA_PLATFORM=offscreen` diatur otomatis oleh tes).
+- Tes unit mencakup warp pinggang/panjang kaki, worker pose async, parser landmark wajah, kontur/rambut, komposisi frame 9:16, perintah FFmpeg + batas thread x264, streaming FLV lokal, `CameraGrabber` (frame terbaru, error, stop), fallback DirectML→CPU, chunk suara adaptif, koalesensi pratinjau, dan smoke test UI offscreen (`QT_QPA_PLATFORM=offscreen` diatur otomatis oleh tes).
 - `selfcheck.py` memeriksa berkas inti, launcher, orkestrator, modul aplikasi, ketersediaan model lokal, dan kebersihan bahasa.
 
 ## Performa di laptop ini (RTX 2050 4 GB, 16 thread)
 
-- Rombakan bentuk tubuh saja (kamera palsu): ±55–85 fps tergantung interval inferensi pose.
-- Gabungan tubuh + wajah setelah model siap: ±55 fps (kamera palsu); kamera asli dibatasi 30 fps.
-- Suara: latensi total ±157 ms (chunk 60 ms, proses ±42 ms) dengan model contoh pada CPU 8 thread.
-- Pemuatan pertama wajah ±12–15 detik di latar belakang; mulai ulang kamera di sesi yang sama <1 detik.
+- Uji pipeline penuh dengan kamera palsu 30 fps (tubuh + wajah + rambut + reshape aktif): **30,1 fps** stabil; jarak antar frame p50 33,5 ms, p95 47,1 ms, maksimum 52,3 ms; `body_ms` 2–3 ms, pelacakan wajah ±10 ms.
+- Pemuatan pertama wajah ±14 detik di latar belakang; mulai ulang kamera di sesi yang sama jauh lebih cepat karena cache model sumber.
+- Uji kamera asli di laptop ini belum representatif: saat pengujian kamera mengirim frame hampir hitam dengan ritme ±1 fps (indikasi penutup privasi/driver kamera), sehingga batas 30 fps belum dapat diverifikasi dari kamera fisik. Dengan kamera yang mengirim 25–30 fps, pipeline tidak lagi menjadi leher botol.
+- Suara: latensi total ±157 ms (chunk 60 ms, proses ±42 ms) dengan model contoh pada CPU 8 thread. Bila CPU sibuk, watchdog menaikkan chunk ke 70/80 ms agar tidak patah-patah.
 - Tutup aplikasi GPU lain sebelum live. Suara di CPU, swap wajah di GPU DirectML, pose/wajah tracking di CPU.
 
 ## Pemecahan masalah
 
 - **Kamera tidak dapat dibuka** — tutup aplikasi lain yang memakai kamera, tekan **Segarkan** di daftar Kamera lalu pilih perangkat lain (mis. HD Webcam atau OBS Virtual Camera).
+- **Pratinjau sangat lambat (±1 fps) atau hitam** — periksa penutup privasi kamera laptop, izin kamera Windows, dan apakah aplikasi lain sedang memakai kamera. Cek dengan aplikasi Kamera bawaan Windows; bila di sana juga 1 fps/hitam, masalah ada di perangkat/driver, bukan Kinalive.
 - **Wajah tidak terdeteksi / swap tidak muncul** — pastikan hanya satu wajah dan foto sumber jelas; aktifkan **Cahaya** bila ruangan gelap; tunggu log "Face swap siap; tracking + swap aktif". Bila wajah hasil swap terlihat pucat/kurang jelas, periksa pencahayaan dan posisi kamera.
-- **FPS rendah** — turunkan resolusi kamera ke 640x480, naikkan `KINALIVE_BODY_MS` (mis. 100) atau `KINALIVE_FACE_TRACK_MS` (mis. 80), tutup aplikasi berat.
+- **FPS rendah** — tutup aplikasi berat, turunkan resolusi kamera ke 640x480, naikkan `KINALIVE_BODY_MS` (mis. 100) atau `KINALIVE_FACE_TRACK_MS` (mis. 80), dan batasi encoder dengan `KINALIVE_X264_THREADS=2`.
 - **Live gagal karena perangkat audio** — VB-Cable belum terpasang atau nama perangkat berbeda; matikan "Sertakan audio" atau sesuaikan nama perangkat.
 - **FFmpeg tidak ditemukan** — pasang di `C:\ffmpeg\bin\ffmpeg.exe` atau atur env `KINALIVE_FFMPEG`.
-- **Suara overrun/drop** — pilih chunk 80 ms atau kurangi aplikasi CPU lain; backend tetap CPU.
+- **Suara patah-patah / overrun** — watchdog akan menaikkan chunk otomatis (status menampilkan "Chunk dinaikkan otomatis"). Bila masih patah-patah, pilih awal chunk 80 ms, turunkan pemakaian CPU lain, dan pastikan backend berjalan di CPU bila DirectML tidak stabil. Log juga mencatat alasan fallback DirectML→CPU.
 - **Model wajah/pose/rambut gagal diunduh** — unduh manual dari URL MediaPipe (lihat `tools/kinalive_face.py` dan `tools/kinalive_body.py`) ke `assets\local\models\`. Jika model rambut tidak tersedia, face swap tetap berjalan tanpa ubah rambut dan log menampilkan "Ubah rambut tidak tersedia".
 - **DirectML error saat swap** — pastikan `facelive\modules\face_analyser.py` tetap memakai detektor CPU saat DML aktif (sudah dipatch di folder lokal).
 

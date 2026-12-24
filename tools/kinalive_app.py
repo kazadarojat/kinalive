@@ -179,6 +179,8 @@ class MainWindow(QMainWindow):
         self._voice_touched = False
         self._voice_note: str | None = None
         self._closing = False
+        self._preview_lock = threading.Lock()
+        self._preview_pending: tuple[np.ndarray, int] | None = None
 
         self._build_ui()
         self._apply_settings()
@@ -192,6 +194,10 @@ class MainWindow(QMainWindow):
         self._live_timer.setInterval(500)
         self._live_timer.timeout.connect(self._update_live_status)
         self._live_timer.start()
+
+        self._preview_timer = QTimer(self)
+        self._preview_timer.setInterval(30)
+        self._preview_timer.timeout.connect(self._render_pending_preview)
 
     # ------------------------------------------------------------------ UI
     def _build_ui(self) -> None:
@@ -785,9 +791,11 @@ class MainWindow(QMainWindow):
         cfg = self._visual_config()
         self.preview_label.clear()
         self.preview_label.setText("Menyalakan kamera...")
+        with self._preview_lock:
+            self._preview_pending = None
         pipeline = VisualPipeline(
             gen, cfg,
-            on_preview=self._bridge.preview.emit,
+            on_preview=self._queue_preview,
             on_stats=self._bridge.stats.emit,
             on_log=self._bridge.log.emit,
             on_camera_ready=self._bridge.camera_ready.emit,
@@ -797,6 +805,7 @@ class MainWindow(QMainWindow):
         self.pipeline = pipeline
         self.camera_size = None
         self._camera_error = None
+        self._preview_timer.start()
         pipeline.start()
         self._set_camera_running(True)
 
@@ -805,6 +814,9 @@ class MainWindow(QMainWindow):
         if pipeline is None:
             return
         self.pipeline = None
+        self._preview_timer.stop()
+        with self._preview_lock:
+            self._preview_pending = None
         pipeline.set_frame_sink(None)
         self._camera_error = None
         self._append_log("Menghentikan kamera...")
@@ -817,6 +829,21 @@ class MainWindow(QMainWindow):
         self.visual_status_label.setText("Visual: kamera belum aktif")
         if self.streamer is not None:
             self._stop_live("Kamera dihentikan; live dihentikan.")
+
+    def _queue_preview(self, rgb: np.ndarray, gen: int) -> None:
+        if rgb is None:
+            return
+        with self._preview_lock:
+            self._preview_pending = (rgb, gen)
+
+    def _render_pending_preview(self) -> None:
+        with self._preview_lock:
+            pending = self._preview_pending
+            self._preview_pending = None
+        if pending is None:
+            return
+        rgb, gen = pending
+        self._on_preview(rgb, gen)
 
     def _on_preview(self, rgb: np.ndarray, gen: int) -> None:
         if self.pipeline is None or self.pipeline.gen != gen:
@@ -867,6 +894,9 @@ class MainWindow(QMainWindow):
         self._append_log(f"[Kamera] {message}")
         if self.pipeline is None:
             return
+        self._preview_timer.stop()
+        with self._preview_lock:
+            self._preview_pending = None
         self._camera_error = message
         self.preview_label.clear()
         self.preview_label.setText(f"Kamera tidak aktif\n{message}")
@@ -876,6 +906,9 @@ class MainWindow(QMainWindow):
     def _on_worker_done(self, gen: int) -> None:
         if self.pipeline is None or self.pipeline.gen != gen:
             return
+        self._preview_timer.stop()
+        with self._preview_lock:
+            self._preview_pending = None
         error = self._camera_error
         self._camera_error = None
         self.pipeline = None
@@ -1130,13 +1163,14 @@ class MainWindow(QMainWindow):
             self.header_state.setText("Kamera aktif" if self.pipeline is not None else "Siap")
 
     def _poll_voice(self) -> None:
-        if self._closing or self._polling_voice or not self._voice_touched:
+        if (self._closing or self._polling_voice or self._voice_busy
+                or not self._voice_touched):
             return
         self._polling_voice = True
 
         def work():
             try:
-                status = self.voice.status()
+                status = self.voice.poll_status()
             except Exception as exc:
                 status = {"server": False, "error": str(exc)}
             self._bridge.voice_status.emit(status)
@@ -1168,7 +1202,12 @@ class MainWindow(QMainWindow):
             if int(status.get("overruns") or 0) > 0 or float(status.get("dropped_ms") or 0) > 0:
                 lines.append(
                     f"Peringatan: overrun {int(status.get('overruns') or 0)}, "
-                    f"drop {float(status.get('dropped_ms') or 0):.0f} ms. Coba chunk 80 ms."
+                    f"drop {float(status.get('dropped_ms') or 0):.0f} ms. "
+                    "Chunk dinaikkan otomatis bila perlu."
+                )
+            if status.get("adapted_chunk_ms"):
+                lines.append(
+                    f"Chunk dinaikkan otomatis ke {int(status.get('adapted_chunk_ms'))} ms agar tetap lancar."
                 )
             if status.get("last_error"):
                 lines.append(f"Error terakhir: {status.get('last_error')}")
@@ -1276,6 +1315,9 @@ class MainWindow(QMainWindow):
         self._closing = True
         self._poll_timer.stop()
         self._live_timer.stop()
+        self._preview_timer.stop()
+        with self._preview_lock:
+            self._preview_pending = None
         self._save_settings()
 
         pipeline = self.pipeline

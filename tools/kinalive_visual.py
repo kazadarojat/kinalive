@@ -130,6 +130,86 @@ def list_camera_devices(max_probe: int = 6) -> list[tuple[int, str]]:
     return [(i, f"Kamera {i}") for i in range(4)]
 
 
+class CameraGrabber:
+    """Thread pembaca kamera: hanya frame terbaru yang disimpan (tanpa antrean)."""
+
+    def __init__(self, cap: cv2.VideoCapture, first_frame: np.ndarray | None = None,
+                 max_fails: int = 20):
+        self._cap = cap
+        self._max_fails = max(1, int(max_fails))
+        self._cond = threading.Condition()
+        self._frame: np.ndarray | None = None
+        self._seq = 1 if first_frame is not None else 0
+        if first_frame is not None:
+            self._frame = first_frame
+        self._error: str | None = None
+        self._halt = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._thread = threading.Thread(target=self._loop, name="Kinalive.Camera", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout: float = 2.0) -> bool:
+        self._halt.set()
+        with self._cond:
+            self._cond.notify_all()
+        thread = self._thread
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=timeout)
+            return not thread.is_alive()
+        return True
+
+    def error(self) -> str | None:
+        with self._cond:
+            return self._error
+
+    def wait_latest(self, last_seq: int, timeout: float = 0.5
+                    ) -> tuple[int, np.ndarray | None]:
+        deadline = time.monotonic() + max(0.0, timeout)
+        with self._cond:
+            while True:
+                if self._seq > last_seq and self._seq != 0 and self._frame is not None:
+                    return self._seq, self._frame.copy()
+                if self._error is not None or self._halt.is_set():
+                    return last_seq, None
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return last_seq, None
+                self._cond.wait(remaining)
+
+    def _fail(self, message: str) -> None:
+        with self._cond:
+            if self._error is None:
+                self._error = message
+            self._cond.notify_all()
+
+    def _loop(self) -> None:
+        fails = 0
+        while not self._halt.is_set():
+            try:
+                ok, frame = self._cap.read()
+            except Exception as exc:
+                self._fail(f"Kamera berhenti mengirim gambar: {exc}")
+                return
+            if self._halt.is_set():
+                return
+            if not ok or frame is None:
+                fails += 1
+                if fails >= self._max_fails:
+                    self._fail("Kamera berhenti mengirim gambar.")
+                    return
+                self._halt.wait(0.02)
+                continue
+            fails = 0
+            with self._cond:
+                self._frame = frame
+                self._seq += 1
+                self._cond.notify_all()
+
+
 class VisualPipeline:
     def __init__(self, gen: int, config: dict,
                  on_preview: Callable[[np.ndarray, int], None],
@@ -191,6 +271,7 @@ class VisualPipeline:
         cfg = self.snapshot_config()
         index = int(cfg.get("camera_index", 0))
         cap = None
+        grabber = None
         body = None
         engine = None
         tracker = None
@@ -217,6 +298,8 @@ class VisualPipeline:
             h0, w0 = first.shape[:2]
             self._safe(self._on_camera_ready, int(w0), int(h0))
             self._safe(self._on_log, f"{camera_label} aktif ({w0}x{h0}).")
+            grabber = CameraGrabber(cap, first_frame=first)
+            grabber.start()
 
             body_failed = False
             loaded_face_key: tuple | None = None
@@ -271,27 +354,21 @@ class VisualPipeline:
             last_face_seen = 0.0
             last_face_detect = -1e9
             last_clear_done = True
-
             fps = 0.0
             last_stats = time.perf_counter()
             stats_frames = 0
-            fails = 0
-            frame = first
-            first_frame = True
+            last_seq = 0
+            frame = None
 
             while not self._stop.is_set():
-                if first_frame:
-                    first_frame = False
-                else:
-                    ok, frame = cap.read()
-                    if not ok or frame is None:
-                        fails += 1
-                        if fails >= 20:
-                            self._safe(self._on_error, "Kamera berhenti mengirim gambar.")
-                            break
-                        self._stop.wait(0.02)
-                        continue
-                    fails = 0
+                seq, frame = grabber.wait_latest(last_seq, timeout=0.5)
+                if frame is None:
+                    err = grabber.error()
+                    if err is not None:
+                        self._safe(self._on_error, err)
+                        break
+                    continue
+                last_seq = seq
                 cfg = self.snapshot_config()
 
                 if cfg.get("mirror", True):
@@ -312,7 +389,8 @@ class VisualPipeline:
                 if body_requested and body is None and not body_failed:
                     try:
                         self._safe(self._on_log, "Memuat model pose tubuh...")
-                        body = BodyReshaper(infer_interval_ms=BODY_INFER_MS, log=self._on_log)
+                        body = BodyReshaper(infer_interval_ms=BODY_INFER_MS, log=self._on_log,
+                                            async_infer=True)
                     except Exception as exc:
                         body_failed = True
                         self._safe(self._on_log, f"Ubah bentuk tubuh tidak aktif: {exc}")
@@ -348,7 +426,14 @@ class VisualPipeline:
                     if face_loading_key == r_key:
                         face_loading_key = None
                     if face_requested and r_key == face_key and not r_err:
+                        old_engine, old_tracker = engine, tracker
                         engine, tracker = r_engine, r_tracker
+                        for obj in (old_tracker, old_engine):
+                            if obj is not None:
+                                try:
+                                    obj.close()
+                                except Exception:
+                                    pass
                         loaded_face_key = r_key
                         face_error_key = None
                         last_target = None
@@ -462,6 +547,11 @@ class VisualPipeline:
         except Exception as exc:
             self._safe(self._on_error, f"Pipeline visual berhenti: {exc}")
         finally:
+            if grabber is not None:
+                try:
+                    grabber.stop(timeout=3.0)
+                except Exception:
+                    pass
             try:
                 if cap is not None:
                     cap.release()

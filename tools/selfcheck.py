@@ -64,6 +64,8 @@ def t_files():
         "tests/test_kinalive_stabilize.py",
         "tests/test_kinalive_stream.py",
         "tests/test_kinalive_app.py",
+        "tests/test_kinalive_visual.py",
+        "tests/test_kinalive_voice.py",
     ):
         check(rel, (ROOT / rel).is_file())
 
@@ -110,6 +112,8 @@ def t_app():
     stream = (ROOT / "tools" / "kinalive_stream.py").read_text(encoding="utf-8", errors="replace")
     face = (ROOT / "tools" / "kinalive_face.py").read_text(encoding="utf-8", errors="replace")
     body = (ROOT / "tools" / "kinalive_body.py").read_text(encoding="utf-8", errors="replace")
+    voice = (ROOT / "tools" / "kinalive_voice.py").read_text(encoding="utf-8", errors="replace")
+    realtime = (ROOT / "tools" / "kinalive_realtime.py").read_text(encoding="utf-8", errors="replace")
     for label in ("Tubuh && Wajah", "Suara", "Live"):
         check(f"tab {label.replace('&&', '&')} tersedia", label in app)
     check("stream key tidak disimpan ke pengaturan",
@@ -154,6 +158,28 @@ def t_app():
           and "hair_swap" in visual and "hair_strength" in visual)
     check("body reshape MediaPipe pose + warp",
           "PoseLandmarker" in body and "cv2.remap" in body and "WARP_GRID_WIDTH = 160" in body)
+    check("kamera async hanya menyimpan frame terbaru",
+          "class CameraGrabber" in visual and "Kinalive.Camera" in visual
+          and "wait_latest" in visual and "self._frame.copy()" in visual)
+    check("inferensi pose tubuh berjalan di worker async",
+          "async_infer=True" in visual and "Kinalive.BodyInfer" in body
+          and "_pending_frame" in body and "_latest_pose" in body)
+    check("preview UI dikoalesikan (hanya frame terbaru)",
+          "_queue_preview" in app and "_render_pending_preview" in app
+          and "_preview_timer" in app and "self._preview_pending" in app)
+    check("swap wajah/rambut dioptimalkan tanpa ubah hasil",
+          "blendLinear" in face and "_face_oval_roi" in face
+          and "_hair_target_stats" in face and "_match_hair_lab" in face)
+    check("FFmpeg x264 dibatasi thread-nya",
+          "def x264_threads" in stream and "KINALIVE_X264_THREADS" in stream
+          and '"-threads", str(x264_threads())' in stream)
+    check("DirectML OOM/error fallback otomatis ke CPU",
+          "fallback ke CPU" in realtime and "out of memory" in realtime
+          and "VoiceLive gagal mulai" in realtime and "_start_with_backend" in realtime)
+    check("chunk suara adaptif saat CPU sibuk + UI memakai poll_status",
+          "def next_voice_chunk" in voice and "def poll_status" in voice
+          and "adapted_chunk_ms" in voice and "poll_status()" in app
+          and "adapted_chunk_ms" in app)
     for rel in (
         "assets/local/models/pose/pose_landmarker_lite.task",
         "assets/local/models/face/face_landmarker.task",

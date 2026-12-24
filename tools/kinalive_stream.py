@@ -42,6 +42,18 @@ def _even(n: int) -> int:
     return max(2, int(n) - (int(n) % 2))
 
 
+def x264_threads() -> int:
+    """Batasi thread encoder agar CPU tidak dipakai habis dan suara tetap mulus."""
+    env = os.environ.get("KINALIVE_X264_THREADS")
+    if env:
+        try:
+            return max(1, min(16, int(env)))
+        except Exception:
+            pass
+    cpus = os.cpu_count() or 4
+    return max(2, min(4, cpus // 4))
+
+
 def compose_frame(frame: np.ndarray, target_size: tuple[int, int] | None) -> np.ndarray:
     """Sesuaikan frame ke ukuran live; rasio berbeda diisi latar blur."""
     if target_size is None:
@@ -90,6 +102,7 @@ def build_ffmpeg_command(ffmpeg: str, url: str, size: tuple[int, int], fps: int,
         cmd += ["-map", "1:a:0"]
     bitrate = max(500, int(bitrate_kbps))
     cmd += [
+        "-threads", str(x264_threads()),
         "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency",
         "-pix_fmt", "yuv420p",
         "-b:v", f"{bitrate}k", "-maxrate", f"{int(bitrate * 1.2)}k",

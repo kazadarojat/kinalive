@@ -9,6 +9,8 @@ import time
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
@@ -26,12 +28,16 @@ class _DummyPipeline:
         self.configs: list[dict] = []
         self.sink = None
         self.stopped = False
+        self.started = False
 
     def set_config(self, **kwargs):
         self.configs.append(dict(kwargs))
 
     def set_frame_sink(self, sink):
         self.sink = sink
+
+    def start(self):
+        self.started = True
 
     def stop(self, timeout=6.0):
         self.stopped = True
@@ -233,6 +239,83 @@ class AppTest(unittest.TestCase):
         text = w.voice_status_label.text()
         self.assertNotIn("VB-Cable belum terpasang", text)
         self.assertIn("overrun 2", text)
+        w._on_voice_status({
+            "server": True, "state": "running", "model": "model", "backend": "cpu",
+            "chunk_ms": 70, "adapted_chunk_ms": 70, "proc_ms": 45, "total_ms": 160,
+            "overruns": 0, "dropped_ms": 0,
+            "input_device": "Mic", "output_device": "CABLE Input (VB-Audio)", "last_error": None,
+        })
+        text = w.voice_status_label.text()
+        self.assertIn("dinaikkan otomatis ke 70 ms", text)
+        w._voice_touched = False
+
+    def test_preview_coalescing_keeps_only_latest_frame(self):
+        w = self._make_window()
+        dummy = _DummyPipeline()
+        w.pipeline = dummy
+        rendered = []
+        w._on_preview = lambda rgb, gen: rendered.append((rgb, gen))
+        first = np.zeros((4, 4, 3), dtype=np.uint8)
+        latest = np.ones((4, 4, 3), dtype=np.uint8)
+        w._queue_preview(None, dummy.gen)
+        w._queue_preview(first, dummy.gen)
+        w._queue_preview(latest, dummy.gen)
+        w._render_pending_preview()
+        self.assertEqual(len(rendered), 1)
+        self.assertTrue(np.array_equal(rendered[0][0], latest))
+        self.assertEqual(rendered[0][1], dummy.gen)
+        w._render_pending_preview()
+        self.assertEqual(len(rendered), 1)
+        w.pipeline = None
+
+    def test_camera_start_stops_preview_timer_and_pending(self):
+        w = self._make_window()
+        dummy = _DummyPipeline()
+        captured = []
+        original = appmod.VisualPipeline
+        appmod.VisualPipeline = lambda gen, cfg, **kwargs: (captured.append(kwargs), dummy)[1]
+        try:
+            w._start_camera()
+            self.assertTrue(dummy.started)
+            self.assertTrue(w._preview_timer.isActive())
+            self.assertIs(w.pipeline, dummy)
+            self.assertIs(captured[0]["on_preview"].__self__, w)
+            self.assertIs(captured[0]["on_preview"].__func__, w._queue_preview.__func__)
+            w._queue_preview(np.zeros((4, 4, 3), dtype=np.uint8), dummy.gen)
+            self.assertIsNotNone(w._preview_pending)
+            w._stop_camera()
+            self.assertTrue(dummy.stopped)
+            self.assertFalse(w._preview_timer.isActive())
+            self.assertIsNone(w._preview_pending)
+            self.assertIsNone(w.pipeline)
+        finally:
+            appmod.VisualPipeline = original
+            w.pipeline = None
+
+    def test_poll_voice_uses_adaptive_poll_status(self):
+        w = self._make_window()
+        w._voice_touched = True
+        called = []
+
+        class _FakeVoice:
+            server_pid = None
+
+            def poll_status(self):
+                called.append(True)
+                return {"server": False}
+
+            def status(self):
+                raise AssertionError("poll harus memakai poll_status adaptif")
+
+        w.voice = _FakeVoice()
+        w._poll_voice()
+        deadline = time.time() + 2.0
+        while time.time() < deadline and (not called or w._polling_voice):
+            QApplication.processEvents()
+            time.sleep(0.01)
+        QApplication.processEvents()
+        self.assertEqual(called, [True])
+        self.assertFalse(w._polling_voice)
         w._voice_touched = False
 
     def test_worker_error_keeps_message_after_done(self):

@@ -11,6 +11,7 @@ panjang kaki (leg_length).
 from __future__ import annotations
 
 import math
+import threading
 import time
 import urllib.request
 from dataclasses import dataclass, field
@@ -391,26 +392,24 @@ class BodyReshaper:
 
     def __init__(self, model_path: str | Path | None = None, variant: str = "lite",
                  infer_interval_ms: float = INFER_INTERVAL_MS,
-                 log: Callable[[str], None] | None = None):
+                 log: Callable[[str], None] | None = None,
+                 async_infer: bool = False):
         self.variant = variant
         self.infer_interval_ms = float(infer_interval_ms)
         self.log = log or (lambda _m: None)
-        self.model_path = ensure_pose_model(variant, model_path)
-        import mediapipe as mp  # impor lambat agar modul tetap ringan
-        from mediapipe.tasks import python as mp_python
-        from mediapipe.tasks.python import vision
-
-        self._mp = mp
-        options = vision.PoseLandmarkerOptions(
-            base_options=mp_python.BaseOptions(model_asset_path=str(self.model_path)),
-            running_mode=vision.RunningMode.VIDEO,
-            num_poses=1,
-            output_segmentation_masks=True,
-            min_pose_detection_confidence=0.4,
-            min_pose_presence_confidence=0.4,
-            min_tracking_confidence=0.4,
-        )
-        self._landmarker = vision.PoseLandmarker.create_from_options(options)
+        self._async = bool(async_infer)
+        self._model_path = ensure_pose_model(variant, model_path)
+        self.model_path = self._model_path
+        self._worker: threading.Thread | None = None
+        self._job_lock = threading.Lock()
+        self._job_cond = threading.Condition(self._job_lock)
+        self._pose_lock = threading.Lock()
+        self._pending_frame: np.ndarray | None = None
+        self._pending_now = 0.0
+        self._worker_stop = False
+        self._infer_busy = False
+        self._last_submit = -1e9
+        self._latest_pose: BodyPose | None = None
         self._t0 = time.monotonic()
         self._last_ts = 0
         self._last_infer = -1e9
@@ -424,6 +423,24 @@ class BodyReshaper:
         self._radius_filters: dict[str, OneEuroFilter] = {}
         self._stabilizer = BodyStabilizer(tau=0.045)
         self._error_logged = False
+        self._init_landmarker()
+
+    def _init_landmarker(self) -> None:
+        import mediapipe as mp  # impor lambat agar modul tetap ringan
+        from mediapipe.tasks import python as mp_python
+        from mediapipe.tasks.python import vision
+
+        self._mp = mp
+        options = vision.PoseLandmarkerOptions(
+            base_options=mp_python.BaseOptions(model_asset_path=str(self._model_path)),
+            running_mode=vision.RunningMode.VIDEO,
+            num_poses=1,
+            output_segmentation_masks=True,
+            min_pose_detection_confidence=0.4,
+            min_pose_presence_confidence=0.4,
+            min_tracking_confidence=0.4,
+        )
+        self._landmarker = vision.PoseLandmarker.create_from_options(options)
 
     def _reset_smoothing(self) -> None:
         self._pose = None
@@ -435,7 +452,74 @@ class BodyReshaper:
         self._vis_filter.reset()
         self._stabilizer.reset()
 
+    def _ensure_worker(self) -> None:
+        if not self._async:
+            return
+        thread = self._worker
+        if thread is not None and thread.is_alive():
+            return
+        self._worker_stop = False
+        thread = threading.Thread(target=self._worker_loop, name="Kinalive.BodyInfer", daemon=True)
+        self._worker = thread
+        thread.start()
+
+    def _worker_loop(self) -> None:
+        while True:
+            with self._job_lock:
+                while not self._worker_stop and self._pending_frame is None:
+                    self._job_cond.wait(timeout=0.5)
+                if self._worker_stop:
+                    self._pending_frame = None
+                    return
+                frame = self._pending_frame
+                now = self._pending_now
+                self._pending_frame = None
+                self._infer_busy = True
+            try:
+                self._infer(frame, now)
+                with self._pose_lock:
+                    self._latest_pose = self._pose
+            except Exception as exc:
+                if not self._error_logged:
+                    self._error_logged = True
+                    self.log(f"Body pose gagal: {exc}")
+                with self._pose_lock:
+                    self._latest_pose = None
+            finally:
+                with self._job_lock:
+                    self._infer_busy = False
+                    self._job_cond.notify_all()
+
+    def _submit_async(self, frame: np.ndarray, now: float) -> None:
+        self._ensure_worker()
+        if self._worker is None:
+            return
+        with self._job_lock:
+            if self._worker_stop:
+                return
+            pending = self._pending_frame is not None
+            due = (now - self._last_submit) * 1000.0 >= self.infer_interval_ms
+            if pending and not due:
+                return
+            # Satu slot terbaru: bila worker masih sibuk, frame lama dibuang.
+            self._pending_frame = frame.copy()
+            self._pending_now = now
+            self._last_submit = now
+            self._job_cond.notify()
+
     def close(self) -> None:
+        thread = getattr(self, "_worker", None)
+        if thread is not None:
+            with self._job_lock:
+                self._worker_stop = True
+                self._pending_frame = None
+                self._job_cond.notify_all()
+            if thread.is_alive() and thread is not threading.current_thread():
+                thread.join(timeout=3.0)
+            self._worker = None
+            if thread.is_alive() and thread is not threading.current_thread():
+                # Worker masih memakai landmarker; jangan ditutup dari thread lain.
+                return
         landmarker = getattr(self, "_landmarker", None)
         if landmarker is not None:
             try:
@@ -518,14 +602,25 @@ class BodyReshaper:
             return frame, info
         now = time.monotonic() if now is None else now
         t_start = time.perf_counter()
-        try:
-            if (now - self._last_infer) * 1000.0 >= self.infer_interval_ms or self._last_pose_time < 0:
-                self._infer(frame, now)
-        except Exception as exc:
-            if not self._error_logged:
-                self._error_logged = True
-                self.log(f"Body pose gagal: {exc}")
-        display = self._stabilizer.update(self._pose, now)
+        if self._async:
+            try:
+                self._submit_async(frame, now)
+            except Exception as exc:
+                if not self._error_logged:
+                    self._error_logged = True
+                    self.log(f"Body pose gagal: {exc}")
+            with self._pose_lock:
+                snapshot = self._latest_pose
+            display = self._stabilizer.update(snapshot, now)
+        else:
+            try:
+                if (now - self._last_infer) * 1000.0 >= self.infer_interval_ms or self._last_pose_time < 0:
+                    self._infer(frame, now)
+            except Exception as exc:
+                if not self._error_logged:
+                    self._error_logged = True
+                    self.log(f"Body pose gagal: {exc}")
+            display = self._stabilizer.update(self._pose, now)
         out = warp_body(frame, display, params)
         info["pose"] = display is not None
         info["ms"] = (time.perf_counter() - t_start) * 1000.0
