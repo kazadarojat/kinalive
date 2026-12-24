@@ -502,6 +502,9 @@ class VisualPipeline:
                                     stable_target, frame,
                                     hair=bool(cfg.get("hair_swap", True)),
                                     hair_strength=float(cfg.get("hair_strength", 1.0)),
+                                    mouth=float(cfg.get("mouth_mask", 0.0)),
+                                    forehead=float(cfg.get("forehead", 1.0)),
+                                    opacity=float(cfg.get("opacity", 1.0)),
                                 )
                                 face_found = bool(getattr(engine, "last_swap_applied", False))
                             except Exception as exc:

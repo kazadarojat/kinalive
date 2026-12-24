@@ -16,10 +16,11 @@ if str(ROOT / "tools") not in sys.path:
 import kinalive_face as kf  # noqa: E402
 from kinalive_face import (  # noqa: E402
     FACE_DIR, FACE_LANDMARKER_MODEL, HAIR_SEGMENTER_MODEL,
-    FaceSwapEngine, _BROWS_A, _BROWS_B, _EYE_A, _EYE_B, _EYE_IRIS_A, _EYE_IRIS_B,
-    _FACE_OVAL, _MOUTH_A, _MOUTH_B, _NOSE, _filter_hair_source_mask,
-    _match_hair_tone, clean_hair_mask, composite_face_contour, face_from_mesh,
-    face_oval_alpha, refine_face_swap, warp_hair_layer,
+    FaceStabilizer, FaceSwapEngine, _BROWS_A, _BROWS_B, _EYE_A, _EYE_B,
+    _EYE_IRIS_A, _EYE_IRIS_B, _FACE_OVAL, _MOUTH_A, _MOUTH_B, _MOUTH_OUTER,
+    _NOSE, _filter_hair_source_mask, _forehead_swap_target, _match_hair_tone,
+    clean_hair_mask, composite_face_contour, face_from_mesh, face_oval_alpha,
+    mouth_alpha, preserve_mouth, refine_face_swap, warp_hair_layer,
 )
 
 
@@ -50,6 +51,10 @@ class FaceMeshTest(unittest.TestCase):
         self.assertEqual(target.det_score, 1.0)
         self.assertAlmostEqual(float(target.bbox[0]), 95.2, places=3)
         self.assertAlmostEqual(float(target.bbox[2]), 224.8, places=3)
+        self.assertEqual(target.mouth.shape, (len(_MOUTH_OUTER), 2))
+        np.testing.assert_array_equal(target.mouth, pts[list(_MOUTH_OUTER)])
+        self.assertEqual(target.brow_line.shape, (10, 2))
+        self.assertEqual(target.brows.shape, (2, 2))
 
     def test_face_from_mesh_478_prefers_iris_centers(self):
         pts = np.full((478, 2), 160.0, dtype=np.float32)
@@ -133,6 +138,71 @@ class HairLayerTest(unittest.TestCase):
         unchanged = warp_hair_layer(frame.copy(), hair, dst_kps, 0.0)
         self.assertEqual(int(unchanged.sum()), 0)
         self.assertIs(warp_hair_layer(frame, None, dst_kps, 1.0), frame)
+
+
+class MouthPreserveTest(unittest.TestCase):
+    @staticmethod
+    def _target():
+        angles = np.linspace(0.0, 2.0 * np.pi, 20, endpoint=False)
+        mouth = np.stack([60.0 + 28.0 * np.cos(angles), 80.0 + 10.0 * np.sin(angles)], axis=1)
+        return SimpleNamespace(
+            bbox=np.array([20, 15, 100, 110], dtype=np.float32),
+            kps=np.array([(35, 45), (85, 45), (60, 60), (42, 80), (78, 80)], dtype=np.float32),
+            oval=_oval_points(60, 60, 42, 48),
+            brows=np.array([(38, 35), (82, 35)], dtype=np.float32),
+            brow_line=np.linspace([32, 35], [88, 35], 10).astype(np.float32),
+            mouth=mouth.astype(np.float32),
+        )
+
+    def test_mouth_alpha_soft_bounded_and_scales_with_strength(self):
+        target = self._target()
+        alpha = mouth_alpha((120, 120), target, 1.0)
+        self.assertIsNotNone(alpha)
+        self.assertEqual(alpha.shape, (120, 120))
+        self.assertGreater(float(alpha[80, 60]), 0.9)
+        self.assertEqual(float(alpha[5, 5]), 0.0)
+        edge = alpha[68:76, 60]
+        self.assertTrue(np.any((edge > 0.02) & (edge < 0.9)))
+        half = mouth_alpha((120, 120), target, 0.5)
+        self.assertIsNotNone(half)
+        self.assertAlmostEqual(float(half[80, 60]), 0.5, places=2)
+        self.assertIsNone(mouth_alpha((120, 120), target, 0.0))
+        self.assertIsNone(mouth_alpha((120, 120), SimpleNamespace(bbox=target.bbox)))
+        self.assertIsNone(mouth_alpha((120, 120), SimpleNamespace(mouth=np.zeros((3, 2)))))
+
+    def test_preserve_mouth_restores_lips_only(self):
+        target = self._target()
+        original = np.full((120, 120, 3), (0, 170, 0), dtype=np.uint8)
+        swapped = np.full((120, 120, 3), (0, 0, 220), dtype=np.uint8)
+        out = preserve_mouth(original, swapped, target, 1.0)
+        np.testing.assert_array_equal(out[80, 60], original[80, 60])
+        np.testing.assert_array_equal(out[5, 5], swapped[5, 5])
+        self.assertIs(preserve_mouth(original, swapped, target, 0.0), swapped)
+        none = preserve_mouth(original, swapped, SimpleNamespace(), 1.0)
+        self.assertIs(none, swapped)
+
+    def test_forehead_swap_target_builds_68_brow_landmarks(self):
+        target = self._target()
+        wrapped = _forehead_swap_target(target)
+        self.assertIsNot(wrapped, target)
+        self.assertEqual(wrapped.landmark_2d_68.shape, (27, 2))
+        self.assertAlmostEqual(float(wrapped.landmark_2d_68[17:27, 1].min()), 35.0, places=2)
+        self.assertIs(wrapped.oval, target.oval)
+        no_brow = SimpleNamespace(bbox=target.bbox, kps=target.kps)
+        self.assertIs(_forehead_swap_target(no_brow), no_brow)
+
+    def test_stabilizer_filters_mouth_and_brow_line(self):
+        stab = FaceStabilizer()
+        target = self._target()
+        out = stab.update(target, now=0.0)
+        assert out is not None
+        self.assertEqual(out.mouth.shape, (20, 2))
+        self.assertEqual(out.brow_line.shape, (10, 2))
+        np.testing.assert_allclose(out.mouth, target.mouth)
+        out2 = stab.update(target, now=0.033)
+        assert out2 is not None
+        self.assertEqual(out2.mouth.shape, (20, 2))
+        self.assertEqual(out2.brow_line.shape, (10, 2))
 
 
 class FaceContourTest(unittest.TestCase):
@@ -287,6 +357,108 @@ class SwapEngineGatingTest(unittest.TestCase):
         self.assertGreater(int(np.abs(with_hair[135, 180].astype(int) - frame[135, 180].astype(int)).sum()), 10)
         # Area wajah di bawah alis tetap sama seperti tanpa ubah rambut.
         np.testing.assert_array_equal(with_hair[200, 180], without_hair[200, 180])
+
+
+class FaceParitySwapTest(unittest.TestCase):
+    class _Swapper:
+        def __init__(self, apply=True, g=None, capture=None):
+            self.apply = apply
+            self.g = g
+            self.capture = capture
+
+        def swap(self, source, target, frame):
+            if self.capture is not None:
+                self.g_values = {
+                    "forehead": getattr(self.g, "forehead_height", None),
+                    "opacity": getattr(self.g, "opacity", None),
+                }
+                self.capture.append(target)
+            if self.apply:
+                frame[60:260, 60:260] = (200, 190, 180)
+            return frame
+
+    @staticmethod
+    def _target():
+        angles = np.linspace(0.0, 2.0 * np.pi, 20, endpoint=False)
+        mouth = np.stack([160.0 + 34.0 * np.cos(angles), 190.0 + 12.0 * np.sin(angles)], axis=1)
+        return SimpleNamespace(
+            bbox=np.array([90, 80, 230, 280], dtype=np.float32),
+            kps=np.array([(140, 145), (200, 145), (170, 170), (150, 190), (190, 190)], dtype=np.float32),
+            oval=_oval_points(160, 180, 68, 95),
+            brows=np.array([(138, 130), (202, 130)], dtype=np.float32),
+            brow_line=np.linspace([130, 130], [210, 130], 10).astype(np.float32),
+            mouth=mouth.astype(np.float32),
+        )
+
+    def _engine(self, swap_engine_cls, g=None, capture=None, apply=True):
+        engine = FaceSwapEngine()
+        engine._source = object()
+        engine._swapper = swap_engine_cls(apply=apply, g=g, capture=capture)
+        return engine
+
+    def test_mouth_option_restores_original_lips_after_swap(self):
+        target = self._target()
+        frame = np.full((360, 360, 3), (30, 40, 50), dtype=np.uint8)
+        frame[175:205, 140:180] = (20, 200, 20)
+        engine = self._engine(self._Swapper)
+        without = engine.swap(target, frame.copy(), mouth=0.0)
+        with_mouth = engine.swap(target, frame.copy(), mouth=1.0)
+        self.assertTrue(engine.last_swap_applied)
+        # Pusat bibir kembali ke warna asli saat Jaga mulut aktif.
+        self.assertLess(int(with_mouth[190, 160].astype(int).sum()),
+                        int(without[190, 160].astype(int).sum()))
+        np.testing.assert_array_equal(with_mouth[190, 160], frame[190, 160])
+        # Area pipi tetap hasil swap.
+        np.testing.assert_array_equal(with_mouth[120, 160], without[120, 160])
+
+    def test_forehead_and_opacity_forwarded_to_facelive_globals(self):
+        target = self._target()
+        frame = np.full((360, 360, 3), (30, 40, 50), dtype=np.uint8)
+        fake_globals = ModuleType("modules.globals")
+        fake_globals.forehead_height = 1.0
+        fake_globals.opacity = 1.0
+        fake_modules = ModuleType("modules")
+        fake_modules.globals = fake_globals
+        capture = []
+        swapper = self._Swapper(apply=True, g=fake_globals, capture=capture)
+        engine = FaceSwapEngine()
+        engine._source = object()
+        engine._swapper = swapper
+        old = sys.modules.get("modules")
+        sys.modules["modules"] = fake_modules
+        try:
+            engine.swap(target, frame.copy(), forehead=0.55, opacity=0.4)
+            self.assertEqual(swapper.g_values["forehead"], 0.55)
+            self.assertEqual(swapper.g_values["opacity"], 0.4)
+            self.assertEqual(fake_globals.forehead_height, 0.55)
+            self.assertEqual(fake_globals.opacity, 0.4)
+            self.assertEqual(capture[0].landmark_2d_68.shape, (27, 2))
+            self.assertAlmostEqual(float(capture[0].landmark_2d_68[17:27, 1].min()), 130.0, places=2)
+
+            # Saat dahi 100% dan opacity 100%, target asli dipakai tanpa landmark tambahan.
+            capture.clear()
+            engine.swap(target, frame.copy(), forehead=1.0, opacity=1.0)
+            self.assertEqual(swapper.g_values["forehead"], 1.0)
+            self.assertEqual(swapper.g_values["opacity"], 1.0)
+            self.assertIs(capture[0], target)
+        finally:
+            if old is None:
+                sys.modules.pop("modules", None)
+            else:
+                sys.modules["modules"] = old
+
+    def test_opacity_zero_does_not_apply_swap_or_hair(self):
+        target = self._target()
+        frame = np.full((360, 360, 3), (30, 40, 50), dtype=np.uint8)
+        engine = self._engine(self._Swapper, apply=False)
+        engine._hair = {
+            "image": np.full((20, 20, 3), (0, 0, 255), dtype=np.uint8),
+            "mask": np.full((20, 20), 255, dtype=np.uint8),
+            "kps": np.array([(4, 12), (16, 12), (10, 8), (4, 18), (16, 18)], dtype=np.float32),
+        }
+        out = engine.swap(target, frame.copy(), hair=True, opacity=0.0)
+        self.assertFalse(engine.last_swap_applied)
+        np.testing.assert_array_equal(out, frame)
 
 
 class SwapperLoadFallbackTest(unittest.TestCase):

@@ -96,7 +96,10 @@ class VoiceService:
     def start_conversion(self, model: str | None = None, backend: str = "cpu",
                          chunk: float = 0.08, threads: int = 0,
                          mic: str | None = None, out: str | None = None,
-                         import_model: str | None = None) -> dict:
+                         import_model: str | None = None,
+                         pitch: float = 0.0, index: float = 0.0,
+                         protect: float = 0.5, context: float = 0.4,
+                         in_gain: float = 0.0, out_gain: float = 0.0) -> dict:
         with self._lock:
             self._bind_log()
             args = SimpleNamespace(
@@ -106,6 +109,12 @@ class VoiceService:
                 backend=backend or "cpu",
                 voice_chunk=float(chunk),
                 voice_threads=int(threads or 0),
+                voice_pitch=float(pitch),
+                voice_index=float(index),
+                voice_protect=float(protect),
+                voice_context=float(context),
+                voice_in_gain=float(in_gain),
+                voice_out_gain=float(out_gain),
                 no_tune=False,
                 mic=mic,
                 out=out,
@@ -115,6 +124,12 @@ class VoiceService:
                 "backend": backend or "cpu",
                 "chunk": float(chunk),
                 "threads": int(threads or 0),
+                "pitch": float(pitch),
+                "index": float(index),
+                "protect": float(protect),
+                "context": float(context),
+                "in_gain": float(in_gain),
+                "out_gain": float(out_gain),
                 "mic": mic,
                 "out": out,
                 "import_model": import_model,
@@ -130,7 +145,7 @@ class VoiceService:
             self._reset_watch()
             return result
 
-    def upload_model(self, path: str) -> str:
+    def upload_model(self, path: str, index_path: str | None = None) -> str:
         self._bind_log()
         self.ensure_server()
         file_path = Path(path)
@@ -147,7 +162,20 @@ class VoiceService:
         if not model_id:
             raise RuntimeError("Upload model gagal: server tidak mengembalikan id model.")
         rt.select_model(model_id)
+        companion = Path(index_path) if index_path else rt.companion_index(file_path)
+        if companion is not None:
+            if not companion.is_file():
+                raise RuntimeError(f"File index tidak ada: {companion}")
+            rt.upload_index_file(model_id, companion)
+            self._say(f"[Suara] Indeks model ikut diunggah: {companion.name}")
         return model_id
+
+    def upload_index(self, model_id: str, index_path: str) -> None:
+        self._bind_log()
+        self.ensure_server()
+        if not model_id:
+            raise RuntimeError("Pilih model suara terlebih dahulu.")
+        rt.upload_index_file(model_id, index_path)
 
     def stop_conversion(self) -> None:
         with self._lock:
@@ -175,6 +203,10 @@ class VoiceService:
             st = rt.http_json("GET", "/status", timeout=2.5)
             models = rt.http_json("GET", "/models", timeout=2.5)
             try:
+                settings = rt.http_json("GET", "/settings", timeout=2.5).get("settings", {})
+            except Exception:
+                settings = {}
+            try:
                 devices = rt.http_json("GET", "/audio/devices", timeout=2.5).get("devices", [])
             except Exception:
                 devices = []
@@ -183,6 +215,8 @@ class VoiceService:
         eng = st.get("engine") or {}
         perf = st.get("perf") or {}
         route = st.get("route") or {}
+        gm = settings.get("model") or {}
+        gg = settings.get("global") or {}
         name_by_id = {str(d.get("id")): d.get("name") for d in devices if d.get("id")}
         in_dev = route.get("input_device")
         out_dev = route.get("output_device")
@@ -193,6 +227,13 @@ class VoiceService:
             "model": models.get("selected"),
             "backend": eng.get("backend"),
             "chunk_ms": chunk_sec * 1000.0,
+            "pitch": float(gm.get("pitch_shift") or 0.0),
+            "index_ratio": float(gm.get("index_ratio") or 0.0),
+            "protect": float(gm.get("protect") if gm.get("protect") is not None else 0.5),
+            "context_ms": float(gm.get("context_sec") or 0.4) * 1000.0,
+            "input_gain_db": float(gg.get("input_gain_db") or 0.0),
+            "output_gain_db": float(gg.get("output_gain_db") or 0.0),
+            "precision": str(gg.get("precision") or "default"),
             "proc_ms": float(perf.get("proc_ms_p50") or 0.0),
             "proc_p99": float(perf.get("proc_ms_p99") or 0.0),
             "proc_max": float(perf.get("proc_ms_max") or 0.0),
@@ -216,6 +257,12 @@ class VoiceService:
                 backend=base.get("backend") or "cpu",
                 voice_chunk=float(chunk),
                 voice_threads=int(base.get("threads") or 0),
+                voice_pitch=float(base.get("pitch", 0.0)),
+                voice_index=float(base.get("index", 0.0)),
+                voice_protect=float(base.get("protect", 0.5)),
+                voice_context=float(base.get("context", 0.4)),
+                voice_in_gain=float(base.get("in_gain", 0.0)),
+                voice_out_gain=float(base.get("out_gain", 0.0)),
                 no_tune=False,
                 mic=base.get("mic"),
                 out=base.get("out"),

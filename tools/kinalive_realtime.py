@@ -49,6 +49,13 @@ VOICE_CHUNK_FAST = 0.06
 VOICE_CHUNK_SAFE = 0.08
 VOICE_CROSSFADE = 0.01
 VOICE_SOLA = 0.01
+VOICE_PITCH_DEFAULT = 0.0
+VOICE_INDEX_DEFAULT = 0.0
+VOICE_PROTECT_DEFAULT = 0.5
+VOICE_CONTEXT_DEFAULT = 0.4
+VOICE_GAIN_DEFAULT = 0.0
+VOICE_PRECISION_DEFAULT = "default"
+VOICE_F0_MODE_DEFAULT = "rolling"
 CREATE_NO_WINDOW = 0x08000000
 CREATE_NEW_PROCESS_GROUP = 0x00000200
 LOG_MAX_BYTES = 2_000_000
@@ -200,7 +207,11 @@ def ensure_model(args) -> str:
         res = http_json("POST", f"/models/upload?name={urllib.parse.quote(path.stem)}", raw=raw, timeout=120)
         model = res.get("model") or {}
         if model.get("id"):
-            return select_model(model["id"])
+            chosen = select_model(model["id"])
+            index_path = companion_index(path)
+            if index_path is not None:
+                upload_index_file(chosen, index_path)
+            return chosen
         current = http_json("GET", "/models").get("models", [])
 
     if args.model:
@@ -223,7 +234,11 @@ def ensure_model(args) -> str:
         model_id = (res.get("model") or {}).get("id")
         if not model_id:
             raise RuntimeError("Upload model lokal gagal.")
-        return select_model(model_id)
+        chosen = select_model(model_id)
+        index_path = companion_index(local_pth[0])
+        if index_path is not None:
+            upload_index_file(chosen, index_path)
+        return chosen
 
     sid = args.sample
     info = sample_progress(sid)
@@ -259,6 +274,30 @@ def select_model(model_id: str) -> str:
     res = http_json("POST", f"/models/{model_id}/select?wait_ms=3000", {})
     log(f"[VoiceLive] model aktif: {model_id}")
     return model_id
+
+
+def upload_index_file(model_id: str, index_path: str | Path) -> dict:
+    """Unggah file .index (Faiss) untuk model RVC yang sudah terpasang."""
+    path = Path(index_path)
+    if not path.is_file():
+        raise RuntimeError(f"File index tidak ada: {index_path}")
+    res = http_json(
+        "PUT",
+        f"/models/{urllib.parse.quote(model_id)}/index",
+        raw=path.read_bytes(),
+        timeout=180,
+    )
+    log(f"[VoiceLive] index terpasang untuk {model_id}: {path.name}")
+    return res
+
+
+def companion_index(pth_path: str | Path) -> Path | None:
+    path = Path(pth_path)
+    for suffix in (".index", ".INDEX"):
+        candidate = path.with_suffix(suffix)
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def pick_device(devices: list[dict], direction: str, wanted: str | None, prefer_cable: bool):
@@ -298,6 +337,40 @@ def voice_status_unstable(status: dict) -> bool:
             or (proc99 > 0.0 and proc99 > 0.96 * chunk_ms))
 
 
+def _clamp(value, low: float, high: float, default: float = 0.0) -> float:
+    try:
+        return float(min(high, max(low, float(value))))
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def voice_targets(args) -> dict:
+    """Nilai tuning suara yang deterministik (menggantikan setelan UI VCClient yang basi)."""
+    precision = str(getattr(args, "voice_precision", VOICE_PRECISION_DEFAULT) or VOICE_PRECISION_DEFAULT)
+    if precision not in ("default", "fp32", "fp16"):
+        precision = VOICE_PRECISION_DEFAULT
+    f0_mode = str(getattr(args, "voice_f0_mode", VOICE_F0_MODE_DEFAULT) or VOICE_F0_MODE_DEFAULT)
+    if f0_mode not in ("rolling", "full"):
+        f0_mode = VOICE_F0_MODE_DEFAULT
+    return {
+        "pitch_shift": round(_clamp(getattr(args, "voice_pitch", VOICE_PITCH_DEFAULT), -48.0, 48.0), 2),
+        "index_ratio": round(_clamp(getattr(args, "voice_index", VOICE_INDEX_DEFAULT), 0.0, 1.0), 3),
+        "protect": round(_clamp(getattr(args, "voice_protect", VOICE_PROTECT_DEFAULT), 0.0, 0.5), 3),
+        "context_sec": round(_clamp(getattr(args, "voice_context", VOICE_CONTEXT_DEFAULT), 0.0, 10.0), 2),
+        "input_gain_db": round(_clamp(getattr(args, "voice_in_gain", VOICE_GAIN_DEFAULT), -60.0, 24.0), 1),
+        "output_gain_db": round(_clamp(getattr(args, "voice_out_gain", VOICE_GAIN_DEFAULT), -60.0, 24.0), 1),
+        "precision": precision,
+        "f0_mode": f0_mode,
+    }
+
+
+def _differs(current, target, tol: float) -> bool:
+    try:
+        return abs(float(current) - float(target)) > tol
+    except (TypeError, ValueError):
+        return True
+
+
 def apply_voice_tuning(args) -> float:
     settings = http_json("GET", "/settings").get("settings", {})
     g = settings.get("global") or {}
@@ -307,25 +380,41 @@ def apply_voice_tuning(args) -> float:
         log("[VoiceLive] tuning latensi dilewati (--no-tune); memakai setelan UI saat ini")
         return round(float(m.get("chunk_sec") or chunk_target), 2)
 
+    targets = voice_targets(args)
     threads = args.voice_threads or min(8, max(4, (os.cpu_count() or 4) // 2))
     gpatch = {}
-    if int(g.get("threads") or 0) != threads:
-        gpatch["threads"] = threads
-    if abs(float(g.get("crossfade_sec") or 0) - VOICE_CROSSFADE) > 1e-4:
+    if _differs(g.get("threads"), threads, 0.0):
+        gpatch["threads"] = int(threads)
+    if _differs(g.get("crossfade_sec"), VOICE_CROSSFADE, 1e-4):
         gpatch["crossfade_sec"] = VOICE_CROSSFADE
-    if abs(float(g.get("sola_sec") or 0) - VOICE_SOLA) > 1e-4:
+    if _differs(g.get("sola_sec"), VOICE_SOLA, 1e-4):
         gpatch["sola_sec"] = VOICE_SOLA
-    mpatch = {}
-    if abs(float(m.get("chunk_sec") or 0) - chunk_target) > 1e-4:
-        mpatch["chunk_sec"] = chunk_target
+    if str(g.get("precision") or "") != targets["precision"]:
+        gpatch["precision"] = targets["precision"]
+    if str(g.get("f0_mode") or "") != targets["f0_mode"]:
+        gpatch["f0_mode"] = targets["f0_mode"]
+    for key in ("input_gain_db", "output_gain_db"):
+        if _differs(g.get(key), targets[key], 1e-3):
+            gpatch[key] = targets[key]
 
+    mpatch = {}
+    if _differs(m.get("chunk_sec"), chunk_target, 1e-4):
+        mpatch["chunk_sec"] = chunk_target
+    for key in ("pitch_shift", "index_ratio", "protect", "context_sec"):
+        if _differs(m.get(key), targets[key], 1e-4):
+            mpatch[key] = targets[key]
+
+    # Field global dan model tidak boleh dicampur dalam satu PATCH (server menolak HTTP 400).
     if gpatch:
         http_json("PATCH", "/settings?wait_ms=8000", {"global": gpatch})
     if mpatch:
         http_json("PATCH", "/settings?wait_ms=8000", {"model": mpatch})
     if gpatch or mpatch:
-        log(f"[VoiceLive] tuning low-latency: chunk {chunk_target * 1000:.0f} ms, "
-            f"threads {threads}, crossfade {VOICE_CROSSFADE * 1000:.0f} ms")
+        log(f"[VoiceLive] tuning suara: chunk {chunk_target * 1000:.0f} ms, "
+            f"threads {threads}, pitch {targets['pitch_shift']:+.1f} st, "
+            f"index {targets['index_ratio'] * 100:.0f}%, "
+            f"proteksi {targets['protect']:.2f}, konteks {targets['context_sec'] * 1000:.0f} ms, "
+            f"gain {targets['input_gain_db']:+.0f}/{targets['output_gain_db']:+.0f} dB")
     return chunk_target
 
 
@@ -350,6 +439,7 @@ def ensure_voice(args) -> dict:
         if args.no_tune else args.voice_chunk
     ), 2)
     target_threads = args.voice_threads or min(8, max(4, (os.cpu_count() or 4) // 2))
+    targets = voice_targets(args)
 
     state = status.get("state")
     pre_error = str(status.get("last_error") or "")
@@ -372,7 +462,7 @@ def ensure_voice(args) -> dict:
             "output_device": out["id"],
         }
 
-    def _summary(st: dict, final_chunk: float) -> dict:
+    def _summary(st: dict, final_chunk: float, tuning: dict | None = None) -> dict:
         engine = st.get("engine") or {}
         perf = st.get("perf") or {}
         actual = engine.get("backend") or wanted_backend
@@ -387,19 +477,33 @@ def ensure_voice(args) -> dict:
             log("  Untuk live di Kinalive, pasang VB-Cable agar audio bisa diambil dari CABLE Output.")
         else:
             log("  Output ke CABLE Input; di tab Live Kinalive pilih perangkat audio CABLE Output.")
-        return {"model": model_id, "backend": actual, "mic": mic["name"],
-                "out": out["name"], "cable": cable, "server_pid": server_pid,
-                "chunk_sec": final_chunk, "engine_ms": latency_ms, "total_ms": total_ms}
+        result = {"model": model_id, "backend": actual, "mic": mic["name"],
+                  "out": out["name"], "cable": cable, "server_pid": server_pid,
+                  "chunk_sec": final_chunk, "engine_ms": latency_ms, "total_ms": total_ms}
+        if tuning:
+            result.update(tuning)
+        return result
 
     engine = status.get("engine") or {}
     actual_backend = engine.get("backend") or current_backend
     if state == "running":
         cur_chunk = float(engine.get("chunk_sec") or m_settings.get("chunk_sec") or 0.0)
         cur_threads = int(g_settings.get("threads") or 0)
+        tuning_same = all(
+            not _differs(m_settings.get(key), targets[key], tol)
+            for key, tol in (("pitch_shift", 1e-3), ("index_ratio", 1e-4),
+                             ("protect", 1e-4), ("context_sec", 1e-4))
+        )
+        global_same = all(
+            not _differs(g_settings.get(key), targets[key], 1e-3)
+            for key in ("input_gain_db", "output_gain_db")
+        ) and str(g_settings.get("precision") or "") == targets["precision"] \
+          and str(g_settings.get("f0_mode") or "") == targets["f0_mode"]
         same_config = (
             actual_backend == wanted_backend
             and (args.no_tune or (
-                abs(cur_chunk - target_chunk) <= 1e-4 and cur_threads == target_threads))
+                abs(cur_chunk - target_chunk) <= 1e-4 and cur_threads == target_threads
+                and tuning_same and global_same))
         )
         if same_config:
             log("[VoiceLive] konversi sudah berjalan dengan setelan yang sama; tidak diubah.")
@@ -408,7 +512,11 @@ def ensure_voice(args) -> dict:
                     or str(route.get("output_device")) != str(out.get("id"))):
                 http_json("PUT", "/route?wait_ms=5000", _route_payload())
                 log(f"[VoiceLive] rute langsung: {mic['name']}  ->  {out['name']}")
-            return _summary(status, round(cur_chunk or target_chunk, 2))
+            current_tuning = {key: m_settings.get(key) for key in
+                              ("pitch_shift", "index_ratio", "protect", "context_sec")}
+            current_tuning.update({key: g_settings.get(key) for key in
+                                   ("input_gain_db", "output_gain_db")})
+            return _summary(status, round(cur_chunk or target_chunk, 2), current_tuning)
         log("[VoiceLive] konversi berjalan dengan setelan berbeda; "
             "mulai ulang agar perubahan berlaku tanpa PATCH saat live.")
         try:
@@ -429,6 +537,7 @@ def ensure_voice(args) -> dict:
     log(f"[VoiceLive] backend: {wanted_backend}")
 
     chunk = apply_voice_tuning(args)
+    active_tuning = dict(targets) if not args.no_tune else {}
 
     http_json("PUT", "/route?wait_ms=5000", _route_payload())
     log(f"[VoiceLive] rute langsung: {mic['name']}  ->  {out['name']}")
@@ -495,7 +604,7 @@ def ensure_voice(args) -> dict:
                     raise RuntimeError(f"VoiceLive gagal mulai ulang pada chunk 80 ms: {reason}")
 
     actual_chunk = float((status.get("engine") or {}).get("chunk_sec") or chunk)
-    return _summary(status, round(actual_chunk, 2))
+    return _summary(status, round(actual_chunk, 2), active_tuning)
 
 
 def write_face_settings(args) -> None:
@@ -722,6 +831,18 @@ def main() -> int:
                               "tetapi hanya bila CPU longgar, otomatis naik ke 0.08 bila kewalahan)")
     p_start.add_argument("--voice-threads", type=int, default=0,
                          help="thread CPU untuk RVC (default 0 = otomatis, 8 di mesin ini)")
+    p_start.add_argument("--voice-pitch", type=float, default=VOICE_PITCH_DEFAULT,
+                         help="geser nada dalam semitone (-48..48, default 0)")
+    p_start.add_argument("--voice-index", type=float, default=VOICE_INDEX_DEFAULT,
+                         help="index retrieval 0..1 (default 0 = mati; butuh file .index)")
+    p_start.add_argument("--voice-protect", type=float, default=VOICE_PROTECT_DEFAULT,
+                         help="proteksi konsonan 0..0.5 (0.5 = nonaktif)")
+    p_start.add_argument("--voice-context", type=float, default=VOICE_CONTEXT_DEFAULT,
+                         help="panjang konteks detik (default 0.4)")
+    p_start.add_argument("--voice-in-gain", type=float, default=VOICE_GAIN_DEFAULT,
+                         help="gain input dB (-60..24, default 0)")
+    p_start.add_argument("--voice-out-gain", type=float, default=VOICE_GAIN_DEFAULT,
+                         help="gain output dB (-60..24, default 0)")
     p_start.add_argument("--no-tune", action="store_true",
                          help="jangan ubah tuning low-latency VoiceLive; pakai setelan UI saat ini")
     p_start.add_argument("--no-voice", action="store_true")

@@ -192,6 +192,20 @@ def t_app():
           "def voice_status_unstable" in realtime and "mulai ulang sekali dengan chunk" in realtime
           and "konversi berjalan dengan setelan berbeda" in realtime
           and "default=VOICE_CHUNK_SAFE" in realtime)
+    check("paritas DLC: jaga mulut, area dahi, kekuatan swap di UI + pipeline",
+          all(k in app for k in ("mouth_slider", "forehead_slider", "opacity_slider",
+                                 "Jaga mulut asli", "Area dahi", "Kekuatan swap"))
+          and "_MOUTH_OUTER" in face and "preserve_mouth" in face
+          and "_forehead_swap_target" in face
+          and 'mouth=float(cfg.get("mouth_mask", 0.0))' in visual
+          and 'forehead=float(cfg.get("forehead", 1.0))' in visual
+          and 'opacity=float(cfg.get("opacity", 1.0))' in visual)
+    check("paritas voice-changer: nada/index/proteksi/konteks/gain + impor index + profil model",
+          all(k in app for k in ("voice_pitch", "voice_profiles", "Impor .index...",
+                                 "def _voice_tuning_summary"))
+          and all(k in realtime for k in ("def voice_targets", "def apply_voice_tuning",
+                                          "def upload_index_file", "def companion_index"))
+          and "def upload_index" in voice and "pitch" in voice and "index_ratio" in voice)
     for rel in (
         "assets/local/models/pose/pose_landmarker_lite.task",
         "assets/local/models/face/face_landmarker.task",
@@ -215,6 +229,9 @@ def t_realtime():
           and not m.voice_status_unstable({"engine": {"chunk_sec": 0.08},
                                            "perf": {"proc_ms_p50": 43.0}}))
     check("crossfade/SOLA 10 ms", m.VOICE_CROSSFADE == 0.01 and m.VOICE_SOLA == 0.01)
+    check("tuning suara & indeks tersedia di orkestrator",
+          all(hasattr(m, name) for name in ("voice_targets", "apply_voice_tuning",
+                                            "upload_index_file", "companion_index")))
 
     status = {
         "engine": {"chunk_sec": 0.06, "latency_sec": 0.02},

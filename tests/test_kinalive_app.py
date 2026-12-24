@@ -104,6 +104,9 @@ class AppTest(unittest.TestCase):
         self.assertEqual(w.leg_length_slider.value(), 5)
         self.assertTrue(w.hair_swap_cb.isChecked())
         self.assertEqual(w.hair_slider.value(), 100)
+        self.assertEqual(w.mouth_slider.value(), 0)
+        self.assertEqual(w.forehead_slider.value(), 100)
+        self.assertEqual(w.opacity_slider.value(), 100)
         self.assertTrue(w.enhance_cb.isChecked())
         self.assertEqual(w.chunk_combo.currentData(), 80)
         self.assertEqual(w.chunk_combo.itemData(0), 80)
@@ -151,6 +154,39 @@ class AppTest(unittest.TestCase):
         data = json.loads(self.settings_path.read_text(encoding="utf-8"))
         self.assertEqual(data["hair_swap"], True)
         self.assertEqual(data["hair_strength"], 55)
+
+    def test_face_parity_sliders_push_to_pipeline_and_persist(self):
+        w = self._make_window()
+        dummy = _DummyPipeline()
+        w.pipeline = dummy
+        w.mouth_slider.setValue(70)
+        self.assertAlmostEqual(dummy.configs[-1].get("mouth_mask"), 0.70, places=2)
+        w.forehead_slider.setValue(45)
+        self.assertAlmostEqual(dummy.configs[-1].get("forehead"), 0.45, places=2)
+        w.opacity_slider.setValue(80)
+        self.assertAlmostEqual(dummy.configs[-1].get("opacity"), 0.80, places=2)
+        self.assertEqual(w._visual_config()["mouth_mask"], 0.70)
+        self.assertEqual(w._visual_config()["forehead"], 0.45)
+        self.assertEqual(w._visual_config()["opacity"], 0.80)
+        w.face_swap_cb.setChecked(False)
+        self.assertFalse(w.mouth_slider.isEnabled())
+        self.assertFalse(w.forehead_slider.isEnabled())
+        self.assertFalse(w.opacity_slider.isEnabled())
+        w.face_swap_cb.setChecked(True)
+        self.assertTrue(w.mouth_slider.isEnabled())
+        self.assertTrue(w.forehead_slider.isEnabled())
+        self.assertTrue(w.opacity_slider.isEnabled())
+        w.pipeline = None
+        w.close()
+        data = json.loads(self.settings_path.read_text(encoding="utf-8"))
+        self.assertEqual(data["mouth_mask"], 70)
+        self.assertEqual(data["forehead"], 45)
+        self.assertEqual(data["opacity"], 80)
+        w2 = self._make_window()
+        w2._voice_touched = False
+        self.assertEqual(w2.mouth_slider.value(), 70)
+        self.assertEqual(w2.forehead_slider.value(), 45)
+        self.assertEqual(w2.opacity_slider.value(), 80)
 
     def test_slider_and_face_push_to_pipeline(self):
         w = self._make_window()
@@ -247,6 +283,22 @@ class AppTest(unittest.TestCase):
         self.assertIn("Suara aktif", text)
         self.assertIn("164 ms", text)
         self.assertIn("VB-Cable belum terpasang", text)
+        self.assertIn("nada +0 st", text)
+        self.assertIn("index 0%", text)
+        self.assertIn("proteksi 0%", text)
+        w._on_voice_status({
+            "server": True, "state": "running", "model": "model", "backend": "cpu",
+            "chunk_ms": 80, "proc_ms": 30, "total_ms": 160, "overruns": 0, "dropped_ms": 0,
+            "pitch": -4.0, "index_ratio": 0.35, "protect": 0.125, "context_ms": 600.0,
+            "input_gain_db": -1.0, "output_gain_db": 2.0,
+            "input_device": "Mic", "output_device": "CABLE Input (VB-Audio)", "last_error": None,
+        })
+        text = w.voice_status_label.text()
+        self.assertIn("nada -4 st", text)
+        self.assertIn("index 35%", text)
+        self.assertIn("proteksi 75%", text)
+        self.assertIn("konteks 600 ms", text)
+        self.assertIn("gain in -1 dB / out +2 dB", text)
         w._on_voice_status({
             "server": True, "state": "running", "model": "model", "backend": "cpu",
             "chunk_ms": 60, "proc_ms": 30, "total_ms": 160, "overruns": 2, "dropped_ms": 40,
@@ -273,6 +325,114 @@ class AppTest(unittest.TestCase):
         text = w.voice_status_label.text()
         self.assertIn("CPU sibuk", text)
         self.assertNotIn("Chunk dinaikkan otomatis bila perlu", text)
+        w._voice_touched = False
+
+    def test_voice_tuning_profiles_persist_per_model_and_forward_on_start(self):
+        w = self._make_window()
+        w._voice_touched = True
+        w._populate_models([
+            {"id": "model-a", "name": "Model A", "has_f0": True, "has_index": True, "sample_rate": 48000},
+            {"id": "model-b", "name": "Model B", "has_f0": True, "has_index": False},
+        ], "model-a")
+        self.assertIn("F0 aktif", w.model_info_label.text())
+        self.assertIn("index tersedia", w.model_info_label.text())
+        w.pitch_slider.setValue(-5)
+        w.index_slider.setValue(40)
+        w.protect_slider.setValue(60)
+        w.context_combo.setCurrentIndex(w.context_combo.findData(600))
+        w.in_gain_spin.setValue(-2)
+        w.out_gain_spin.setValue(3)
+        idx_b = w.model_combo.findData("model-b")
+        w.model_combo.setCurrentIndex(idx_b)
+        # Model B belum punya profil -> nilai netral, bukan sisa model A.
+        self.assertEqual(w.pitch_slider.value(), 0)
+        self.assertEqual(w.index_slider.value(), 0)
+        self.assertEqual(w.protect_slider.value(), 0)
+        self.assertEqual(w.context_combo.currentData(), 400)
+        self.assertIn("tanpa index", w.model_info_label.text())
+        w.pitch_slider.setValue(4)
+        idx_a = w.model_combo.findData("model-a")
+        w.model_combo.setCurrentIndex(idx_a)
+        # Kembali ke model A memuat profilnya lagi.
+        self.assertEqual(w.pitch_slider.value(), -5)
+        self.assertEqual(w.index_slider.value(), 40)
+        self.assertEqual(w.protect_slider.value(), 60)
+        self.assertEqual(w.context_combo.currentData(), 600)
+        self.assertEqual(w.in_gain_spin.value(), -2)
+        self.assertEqual(w.out_gain_spin.value(), 3)
+
+        calls = []
+
+        class _FakeVoice:
+            server_pid = None
+
+            def start_conversion(self, **kwargs):
+                calls.append(kwargs)
+                return {
+                    "model": kwargs.get("model"), "backend": kwargs.get("backend"),
+                    "chunk_sec": kwargs.get("chunk"), "total_ms": 140.0,
+                    "mic": "Mic", "out": "Speakers", "cable": False,
+                }
+
+            def poll_status(self):
+                return {"server": False}
+
+        w.voice = _FakeVoice()
+        w._start_voice()
+        deadline = time.time() + 2.0
+        while time.time() < deadline and (not calls or w._voice_busy):
+            QApplication.processEvents()
+            time.sleep(0.01)
+        QApplication.processEvents()
+        self.assertEqual(len(calls), 1)
+        kwargs = calls[0]
+        self.assertEqual(kwargs["model"], "model-a")
+        self.assertEqual(kwargs["pitch"], -5.0)
+        self.assertAlmostEqual(kwargs["index"], 0.40)
+        self.assertAlmostEqual(kwargs["protect"], 0.5 * (1.0 - 60.0 / 100.0))
+        self.assertAlmostEqual(kwargs["context"], 0.6)
+        self.assertEqual(kwargs["in_gain"], -2.0)
+        self.assertEqual(kwargs["out_gain"], 3.0)
+        # Tunggu thread polling selesai sebelum menutup jendela.
+        deadline = time.time() + 2.0
+        while time.time() < deadline and w._polling_voice:
+            QApplication.processEvents()
+            time.sleep(0.01)
+        w.voice = appmod.VoiceService()
+        w._voice_touched = False
+        w.close()
+        data = json.loads(self.settings_path.read_text(encoding="utf-8"))
+        self.assertEqual(data["voice_pitch"], -5)
+        self.assertEqual(data["voice_index"], 40)
+        self.assertEqual(data["voice_protect"], 60)
+        self.assertEqual(data["voice_context_ms"], 600)
+        self.assertEqual(data["voice_in_gain"], -2)
+        self.assertEqual(data["voice_out_gain"], 3)
+        self.assertEqual(data["voice_profiles"]["model-a"]["pitch"], -5)
+        self.assertEqual(data["voice_profiles"]["model-b"]["pitch"], 4)
+        self.assertEqual(data["voice_profiles"]["model-b"]["index"], 0)
+
+        w2 = self._make_window()
+        w2._voice_touched = False
+        self.assertEqual(w2.pitch_slider.value(), -5)
+        self.assertEqual(w2.index_slider.value(), 40)
+        self.assertEqual(w2.protect_slider.value(), 60)
+
+    def test_import_index_task_done_logs_and_refreshes(self):
+        w = self._make_window()
+        w._voice_touched = True
+        w._voice_busy = True
+        called = []
+        w._refresh_models = lambda: called.append(True)
+        w._on_task_event("import_index", True, None)
+        self.assertFalse(w._voice_busy)
+        self.assertIn("Index model diunggah", w.log_view.toPlainText())
+        self.assertEqual(called, [True])
+        w._voice_busy = True
+        w._on_task_event("import_index", False, "server menolak")
+        self.assertFalse(w._voice_busy)
+        self.assertIn("Impor index gagal: server menolak", w.log_view.toPlainText())
+        self.assertIn("Impor index gagal", w.voice_status_label.text())
         w._voice_touched = False
 
     def test_old_chunk_60_migrates_to_80_unless_saved_with_new_version(self):

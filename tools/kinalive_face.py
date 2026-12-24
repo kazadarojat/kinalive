@@ -61,6 +61,10 @@ _FACE_OVAL = (
     397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
     172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
 )
+_MOUTH_OUTER = (
+    61, 185, 40, 39, 37, 0, 267, 269, 270, 409,
+    291, 375, 321, 405, 314, 17, 84, 181, 91, 146,
+)
 
 
 def ensure_face_model() -> Path:
@@ -122,14 +126,21 @@ def face_from_mesh(landmarks_px: np.ndarray) -> SimpleNamespace | None:
     bbox = np.array([x1 - pad_x, y1 - pad_y, x2 + pad_x, y2 + pad_y], dtype=np.float32)
     oval = None
     brows = None
+    brow_line = None
+    mouth = None
     if pts.shape[0] >= 455:
         oval = pts[list(_FACE_OVAL)].copy()
+        mouth = pts[list(_MOUTH_OUTER)].copy()
         if pts.shape[0] >= 337:
             brows = np.stack([
                 pts[list(_BROWS_A)].mean(axis=0),
                 pts[list(_BROWS_B)].mean(axis=0),
             ]).astype(np.float32)
-    return SimpleNamespace(bbox=bbox, kps=kps, det_score=1.0, oval=oval, brows=brows)
+            brow_line = np.concatenate([
+                pts[list(_BROWS_A)][::2], pts[list(_BROWS_B)][::2],
+            ]).astype(np.float32)
+    return SimpleNamespace(bbox=bbox, kps=kps, det_score=1.0, oval=oval,
+                           brows=brows, brow_line=brow_line, mouth=mouth)
 
 
 class FaceTracker:
@@ -196,12 +207,16 @@ class FaceStabilizer:
         self._bbox = OneEuroFilter(min_cutoff=1.0, beta=0.006)
         self._oval = OneEuroFilter(min_cutoff=1.2, beta=0.010)
         self._brows = OneEuroFilter(min_cutoff=1.2, beta=0.010)
+        self._brow_line = OneEuroFilter(min_cutoff=1.2, beta=0.010)
+        self._mouth = OneEuroFilter(min_cutoff=1.4, beta=0.014)
 
     def reset(self) -> None:
         self._kps.reset()
         self._bbox.reset()
         self._oval.reset()
         self._brows.reset()
+        self._brow_line.reset()
+        self._mouth.reset()
 
     def update(self, target: Any, now: float | None = None) -> SimpleNamespace | None:
         if target is None:
@@ -217,12 +232,18 @@ class FaceStabilizer:
         oval = self._oval.filter(oval_raw, t) if oval_raw is not None else None
         brows_raw = getattr(target, "brows", None)
         brows = self._brows.filter(brows_raw, t) if brows_raw is not None else None
+        brow_line_raw = getattr(target, "brow_line", None)
+        brow_line = self._brow_line.filter(brow_line_raw, t) if brow_line_raw is not None else None
+        mouth_raw = getattr(target, "mouth", None)
+        mouth = self._mouth.filter(mouth_raw, t) if mouth_raw is not None else None
         return SimpleNamespace(
             bbox=bbox,
             kps=kps,
             det_score=getattr(target, "det_score", 1.0),
             oval=oval,
             brows=brows,
+            brow_line=brow_line,
+            mouth=mouth,
         )
 
 
@@ -762,6 +783,100 @@ def refine_face_swap(original: np.ndarray, swapped: np.ndarray, target: Any,
     return swapped
 
 
+def _mouth_roi(shape: tuple[int, ...], target: Any,
+               strength: float = 1.0) -> tuple[np.ndarray, int, int, int, int] | None:
+    mouth = getattr(target, "mouth", None)
+    if mouth is None:
+        return None
+    pts = np.asarray(mouth, dtype=np.float32)
+    if pts.ndim != 2 or pts.shape[0] < 6 or pts.shape[1] < 2:
+        return None
+    if not np.all(np.isfinite(pts)):
+        return None
+    s = max(0.0, min(1.0, float(strength)))
+    if s <= 0.0:
+        return None
+    center = pts.mean(axis=0)
+    expand = 1.06 + 0.16 * s
+    expanded = (pts - center) * expand + center
+    width = float(expanded[:, 0].max() - expanded[:, 0].min())
+    height = float(expanded[:, 1].max() - expanded[:, 1].min())
+    if width < 4.0 or height < 2.0:
+        return None
+    sigma = float(np.clip(0.06 * width, 1.2, 8.0))
+    pad = int(np.ceil(sigma * 3.0)) + 2
+    h, w = shape[:2]
+    x1 = max(0, int(np.floor(expanded[:, 0].min())) - pad)
+    y1 = max(0, int(np.floor(expanded[:, 1].min())) - pad)
+    x2 = min(w, int(np.ceil(expanded[:, 0].max())) + pad + 1)
+    y2 = min(h, int(np.ceil(expanded[:, 1].max())) + pad + 1)
+    if x2 <= x1 or y2 <= y1:
+        return None
+    local = np.round(expanded - np.array([x1, y1], dtype=np.float32)).astype(np.int32)
+    roi_mask = np.zeros((y2 - y1, x2 - x1), dtype=np.uint8)
+    cv2.fillPoly(roi_mask, [local], 255)
+    if int(roi_mask.sum()) == 0:
+        return None
+    roi_alpha = cv2.GaussianBlur(roi_mask, (0, 0), sigma).astype(np.float32) / 255.0
+    roi_alpha = np.clip(roi_alpha * s, 0.0, 1.0)
+    return roi_alpha, x1, y1, x2, y2
+
+
+def mouth_alpha(shape: tuple[int, ...], target: Any,
+                strength: float = 1.0) -> np.ndarray | None:
+    """Alpha area bibir asli (polygon 20 titik MediaPipe) dengan tepi lembut."""
+    result = _mouth_roi(shape, target, strength)
+    if result is None:
+        return None
+    roi_alpha, x1, y1, x2, y2 = result
+    alpha = np.zeros(shape[:2], dtype=np.float32)
+    alpha[y1:y2, x1:x2] = roi_alpha
+    return alpha
+
+
+def preserve_mouth(original: np.ndarray, swapped: np.ndarray, target: Any,
+                   strength: float = 1.0) -> np.ndarray:
+    """Kembalikan bibir/mulut asli di atas hasil swap agar gerak bicara tetap alami."""
+    if original is None or swapped is None or original.shape != swapped.shape:
+        return swapped
+    result = _mouth_roi(swapped.shape, target, strength)
+    if result is None:
+        return swapped
+    alpha, x1, y1, x2, y2 = result
+    if float(alpha.max()) <= 0.01:
+        return swapped
+    out = swapped.copy()
+    out[y1:y2, x1:x2] = cv2.blendLinear(
+        original[y1:y2, x1:x2], swapped[y1:y2, x1:x2],
+        alpha, np.ascontiguousarray(1.0 - alpha),
+    )
+    return out
+
+
+def _forehead_swap_target(target: Any) -> Any:
+    """Lengkapi target dengan landmark_2d_68 (baris 17-26) dari garis alis asli."""
+    brow_line = getattr(target, "brow_line", None)
+    brows = getattr(target, "brows", None)
+    pts = brow_line if brow_line is not None else brows
+    if pts is None:
+        return target
+    arr = np.asarray(pts, dtype=np.float32)
+    if arr.ndim != 2 or arr.shape[1] < 2 or arr.shape[0] == 0:
+        return target
+    landmark = np.zeros((27, 2), dtype=np.float32)
+    take = min(10, arr.shape[0])
+    if take >= 10:
+        landmark[17:27] = arr[:10]
+    else:
+        reps = np.repeat(arr, int(np.ceil(10.0 / take)), axis=0)[:10]
+        landmark[17:27] = reps
+    data = dict(getattr(target, "__dict__", {}))
+    if not data:
+        return target
+    data["landmark_2d_68"] = landmark
+    return SimpleNamespace(**data)
+
+
 class FaceSwapEngine:
     """Akses FaceLive (InsightFace + InSwapper) tanpa membuka UI FaceLive."""
 
@@ -891,18 +1006,32 @@ class FaceSwapEngine:
             self._swapper = fs.AsyncLiveSwapper()
 
     def swap(self, target: Any, frame: np.ndarray,
-             hair: bool = False, hair_strength: float = 1.0) -> np.ndarray:
+             hair: bool = False, hair_strength: float = 1.0,
+             mouth: float = 0.0, forehead: float = 1.0,
+             opacity: float = 1.0) -> np.ndarray:
         self._last_swap_applied = False
         if self._source is None or target is None:
             return frame
+        mouth = max(0.0, min(1.0, float(mouth)))
+        forehead = max(0.0, min(1.0, float(forehead)))
+        opacity = max(0.0, min(1.0, float(opacity)))
         if self._swapper is not None:
             original = frame.copy()
-            frame = self._swapper.swap(self._source, target, frame)
+            try:
+                from modules import globals as g
+                g.forehead_height = forehead
+                g.opacity = opacity
+            except Exception:
+                pass
+            swapper_target = target if forehead >= 0.999 else _forehead_swap_target(target)
+            frame = self._swapper.swap(self._source, swapper_target, frame)
             if not np.array_equal(frame, original):
                 self._last_swap_applied = True
                 composite, alpha = composite_face_contour(original, frame, target)
                 frame = refine_face_swap(original, composite, target, alpha,
                                          state=self._refine_state)
+                if mouth > 0.0:
+                    frame = preserve_mouth(original, frame, target, mouth)
             else:
                 # Swap async belum siap: jangan tempel rambut di atas wajah lama.
                 frame = original

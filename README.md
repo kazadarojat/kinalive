@@ -52,17 +52,26 @@ Saat pertama dibuka:
 - **Pilih foto...** dan **Pakai Kina** — pilih foto wajah sumber. Default `assets\local\face\kina_face.png`.
 - **Ubah rambut ikut foto (poni)** — selaraskan warna dan tekstur ponih/rambut depan target mengikuti rambut foto sumber; aktif hanya saat face swap aktif.
 - **Kepekatan rambut** — slider 0–100% untuk mengatur kekuatan penyesuaian warna/tekstur rambut.
+- **Jaga mulut asli** — slider 0–100% (default 0): mempertahankan bibir/mulut asli di atas hasil swap, setara *mouth mask* Deep-Live-Cam, memakai 20 titik bibir luar MediaPipe. 0% = swap penuh, 100% = mulut asli dipertahankan.
+- **Area dahi** — slider 0–100% (default 100): tinggi gradasi dahi pada hasil swap, setara *forehead height* Deep-Live-Cam; garis alis dari landmark MediaPipe dipetakan ke landmark 68 milik FaceLive.
+- **Kekuatan swap** — slider 0–100% (default 100): opacity hasil swap terhadap frame asli, setara *opacity* Deep-Live-Cam; 0% menonaktifkan swap dan rambut.
 - Status di bawah pratinjau menampilkan FPS, resolusi, status pose tubuh, waktu proses, dan status wajah.
 
 Cara kerja singkat: sebelum tracking, `enhance_low_light` (adaptif, ±10 ms di 640x480) mengangkat bayangan pada kanal luminosity kamera dengan bilateral filter + gamma + CLAHE halus, tanpa menyentuh frame yang sudah terang. MediaPipe Pose Landmarker (33 titik + mask segmentasi) diukur menjadi sumbu tubuh dan radius; pose dihaluskan dengan filter One Euro lalu diinterpolasi antar frame agar tidak bergetar; medan perpindahan diterapkan dengan `cv2.remap` di grid 160 px. Wajah dilacak MediaPipe Face Landmarker 478 titik tiap ±33 ms (termasuk titik alis), dihaluskan dengan FaceStabilizer (One Euro), lalu pusat iris (2 mata), ujung hidung, dan sudut mulut dipakai sebagai 5 titik alignment, ditambah 36 titik Face Oval untuk membatasi hasil swap tepat di kontur wajah dengan tepi lembut (tanpa erode, sehingga tidak ada cincin kulit atau garis dagu ganda). InSwapper berjalan async di DirectML, hanya memproses crop terbaru; sebelum hasil pertama siap, frame tidak ditempeli rambut dan status menunjukkan "menyiapkan swap...". Hasil swap dihaluskan (bilateral pada luminance), diselaraskan warnanya dengan tone kulit target, dipertajam, tanpa mencampur grain kamera gelap; statistiknya dirata-ratakan antar frame agar tidak berkedip. Untuk rambut, MediaPipe Hair Segmenter mengekstrak ponih dari foto sumber sekali saat foto dimuat; kulit terang dan area mata sumber dibuang. Poni sumber tidak ditempel utuh (yang selalu tampak seperti wig); yang dipindahkan adalah warna, gradasi terang, dan detail helai ke piksel rambut gelap target di atas garis alis, sementara kulit, dahi, dan mata dibiarkan utuh. Pelacakan wajah dan pose berjalan di CPU agar tidak berebut VRAM dengan swap GPU.
 
 ### 2. Suara
 
-- **Model suara** — pilih model RVC terpasang; **Segarkan** memuat daftar dari server VoiceLive; **Impor .pth...** mengunggah model baru dari `assets\local\voice\` atau lokasi lain.
+- **Model suara** — pilih model RVC terpasang; **Segarkan** memuat daftar dari server VoiceLive; **Impor .pth...** mengunggah model baru dari `assets\local\voice\` atau lokasi lain. Bila ada file `.index` dengan nama sama di samping `.pth`, index otomatis terdeteksi dan ikut diunggah ke endpoint indeks VCClient; **Impor .index...** mengunggah index secara manual untuk model terpilih. Informasi di bawah pilihan model menampilkan metadata dan status index/karakter tersimpan.
+- **Nada** — -24..+24 semitone (pitch shift RVC).
+- **Index** — 0–100% untuk indeks retrieval model (index ratio); hanya berpengaruh bila model punya `.index`.
+- **Proteksi** — 0–100% (0% = proteksi mati seperti `protect=0.5` di VCClient, 100% = proteksi maksimum) untuk menjaga konsonan/artikulasi asli.
+- **Konteks** — 400–1000 ms konteks inferensi (default 400 ms untuk latensi rendah).
+- **Gain masuk / keluar** — -12..+12 dB.
+- Setiap model menyimpan **profil karakter** sendiri (nada, index, proteksi, konteks, gain); memilih model memuat kembali profilnya dan memulai konversi menerapkan profil itu. Nilai tuning ditulis ulang secara deterministik ke server saat mulai, sehingga sisa nilai lama di VCClient (mis. pitch/gain ekstrem) tidak terbawa.
 - **Backend** — CPU (disarankan, hemat GPU) atau DirectML (opsional). Bila DirectML gagal saat start — termasuk OOM yang baru muncul setelah HTTP 200 — aplikasi otomatis fallback ke CPU dan menampilkan alasannya di log.
 - **Chunk suara** — 80 ms (disarankan, default; paling mulus saat kamera, efek wajah, dan live aktif bersamaan) atau 60 ms (tercepat, hanya untuk CPU yang longgar). Bila 60 ms kewalahan, watchdog melakukan satu kali restart bersih ke 80 ms (tanpa PATCH live yang memutus audio berulang); setelah itu tidak ada restart otomatis lagi agar suara tidak terputus. Bila 80 ms pun overrun, status menyarankan mengurangi beban CPU lain.
 - **Thread CPU** — 8 default untuk laptop ini.
-- **Mulai Suara / Stop Suara** — menyalakan server VCClient headless jika belum jalan, memilih model, mengatur tuning low-latency (crossfade 10 ms, SOLA 10 ms), lalu memulai konversi. Bila konversi sudah berjalan dengan setelan sama, aplikasi tidak mengubah apa pun; bila setelan berubah, konversi lama dihentikan dulu baru dimulai ulang. Status menampilkan latensi total, proses, overrun/drop, dan pemberitahuan bila chunk dinaikkan otomatis.
+- **Mulai Suara / Stop Suara** — menyalakan server VCClient headless jika belum jalan, memilih model, mengatur tuning low-latency (crossfade 10 ms, SOLA 10 ms), menerapkan presisi/default F0 dan gain, lalu memulai konversi. Bila konversi sudah berjalan dengan setelan sama, aplikasi tidak mengubah apa pun; bila setelan atau tuning berubah, konversi lama dihentikan dulu baru dimulai ulang dengan setelan baru. Status menampilkan latensi total, proses, overrun/drop, ringkasan karakter aktif (`nada`, `index`, `proteksi`, `konteks`, `gain`), dan pemberitahuan bila chunk dinaikkan otomatis.
 
 Tanpa VB-Cable, hasil suara keluar ke speaker. Untuk live, pasang VB-Cable (installer di `voicelive\drivers\VBCABLE_Driver_Pack46\`; klik kanan `VBCABLE_Setup_x64.exe` → Run as administrator, restart PC). Aplikasi otomatis memilih **CABLE Input** sebagai output suara.
 
@@ -107,11 +116,42 @@ Sebelum membangun fitur tubuh, proyek open source berikut ditinjau. Tidak ada ya
 
 Kesimpulan: jalur yang layak adalah **reshape tubuh 2D berbasis pose + segmentasi yang ditulis sendiri** (tanpa menyalin kode tanpa lisensi), dipadukan dengan pelacakan wajah MediaPipe + InSwapper, RVC, dan streaming FFmpeg dalam satu aplikasi.
 
+## Kesetaraan fitur dengan Deep-Live-Cam dan w-okada voice-changer
+
+Kinalive menutup fitur live utama kedua proyek acuan, dan menambahkan hal yang tidak dimiliki keduanya untuk alur live solo tanpa OBS:
+
+| Kemampuan | Deep-Live-Cam | Kinalive |
+| --- | --- | --- |
+| Face swap realtime 1 wajah (InSwapper, DirectML/CPU fallback) | Ya | Ya, async + fallback CPU otomatis |
+| Jaga area mulut asli (*mouth mask*) | Ya (106 landmark) | Ya (20 titik bibir luar MediaPipe, slider 0–100%) |
+| Tinggi dahi (*forehead height*) | Ya | Ya (garis alis MediaPipe → landmark 68, slider 0–100%) |
+| Kekuatan swap (*opacity*) | Ya | Ya (slider 0–100%) |
+| Kontur wajah lembut + koreksi tone LAB + penajam | Sebagian | Ya (Face Oval 36 titik, `blendLinear`, LAB, bilateral, tanpa grain) |
+| Penyesuaian rambut | Tidak | Ya (Hair Segmenter + transfer warna/tekstur ponih) |
+| Ubah bentuk tubuh (pinggang/lengan/kaki) | Tidak | Ya (MediaPipe Pose + warp `cv2.remap`) |
+| Banyak wajah / pemetaan wajah | Ya | Tidak (fokus live solo 4 GB VRAM) |
+| Mode offline gambar/video | Ya | Tidak (fokus live realtime) |
+| Enhancer GFPGAN/CodeFormer | Ya (opsional) | Tidak (dampak VRAM besar; diganti tone/refine/contour) |
+| Streaming langsung tanpa OBS | Tidak | Ya (RTMP H.264/AAC + audio VB-Cable) |
+| Penstabilan gerakan | Sebagian | Ya (One Euro untuk wajah, alis, mulut, dan pose) |
+
+| Kemampuan suara | w-okada voice-changer | Kinalive |
+| --- | --- | --- |
+| Konversi RVC realtime | Ya | Ya (VCClient v3 headless, chunk aman 80 ms) |
+| Pitch / index / protect / context / gain | Ya (GUI lengkap) | Ya (slider/input di tab Suara, profil per model) |
+| Presisi & mode F0 | Ya | Ya (default/fp32/fp16, rolling/full lewat API) |
+| Unggah model + index | Ya | Ya (`.pth` + deteksi otomatis `.index` pendamping, impor `.index` manual) |
+| Backend DirectML dengan fallback CPU | Ya | Ya (fallback otomatis + alasan di log saat OOM/error) |
+| Profil tuning per model | Manual/global | Ya (otomatis tersimpan per model, ditulis ulang deterministik saat mulai) |
+| Watchdog anti patah-patah | Tidak ada khusus | Ya (satu restart bersih ke 80 ms, tanpa PATCH live) |
+| Semua backend/model non-RVC (Beatrice, dll.) | Ya | Tidak (hanya RVC lewat VCClient v3) |
+
 ## Batasan yang perlu diketahui
 
 - **Fullbody di sini adalah ubah bentuk 2D**, bukan penggantian tubuh generatif (difusi video). Latar, tas, atau benda dekat tubuh bisa ikut melengkung bila slider terlalu kuat. Gunakan gerakan tenang dan pastikan tubuh terlihat penuh.
 - Penggantian tubuh generatif realtime belum layak di 4 GB VRAM; model seperti Wan2.2-Animate butuh GPU besar dan berjalan offline.
-- Face swap membutuhkan foto dengan satu wajah jelas; hanya satu wajah yang dilacak. Pemuatan pertama InsightFace lambat (±10 detik) dan berjalan di latar belakang.
+- Face swap membutuhkan foto dengan satu wajah jelas; hanya satu wajah yang dilacak. Pemuatan pertama InsightFace lambat (±10 detik) dan berjalan di latar belakang. Mode banyak wajah/pemetaan wajah, olah gambar/video offline, dan enhancer GFPGAN/CodeFormer dari Deep-Live-Cam sengaja tidak disertakan karena fokus live solo di VRAM 4 GB; kualitas wajah dijaga lewat Face Oval, koreksi tone LAB, penajam, kontrol dahi/mulut/opacity, dan One Euro.
+- **Suara** hanya RVC lewat server VCClient v3 headless (bukan GUI lengkap w-okada). Backend/model non-RVC (mis. Beatrice) dan antarmuka pengaturan lanjutan di luar yang diekspos tab Suara belum tersedia; tuning yang tersedia (nada, index, proteksi, konteks, gain, presisi/F0) diterapkan lewat REST API dan disimpan per model.
 - **Ubah rambut** menyesuaikan warna dan tekstur ponih/rambut depan target mengikuti rambut foto sumber (bukan mengganti seluruh mahkota rambut atau menempel potongan rambut). Hiasan kepala dan kerah baju di foto sumber dipotong lewat jendela elips di area dahi; kulit terang dan area mata sumber disaring. Penyesuaian hanya mengenai piksel rambut gelap di atas garis alis, sehingga kulit, dahi, dan mata tidak ikut berubah; pudar sebelum alis mencegah rambut menutupi mata. Hasil paling bersih bila warna rambut foto sumber mirip rambut asli; kurangi slider Kepekatan rambut atau matikan opsi rambut bila terlihat kurang cocok.
 - Audio live membutuhkan loopback virtual (VB-Cable). Tanpa itu, konversi suara hanya keluar ke speaker dan live harus tanpa audio.
 - Stream key tidak pernah ditulis ke disk; URL disimpan hanya skema + host.
@@ -137,7 +177,7 @@ Kinalive/
 ├─ tools/kinalive_stream.py    Streaming FFmpeg RTMP (video + audio dshow)
 ├─ tools/kinalive_realtime.py  Orkestrator suara/CLI (dipakai layanan suara)
 ├─ tools/selfcheck.py          Cek mandiri offline
-├─ tests/                      77 tes unit (tubuh async, wajah, kontur, rambut, pencahayaan, stabilizer, kamera async, fallback suara, fallback swapper, chunk aman + restart bersih, migrasi setelan, stream, UI offscreen)
+├─ tests/                      95 tes unit (tubuh async, wajah, kontur, rambut, pencahayaan, stabilizer, kamera async, fallback suara, fallback swapper, chunk aman + restart bersih, migrasi setelan, tuning suara + index + profil, paritas wajah (mulut/dahi/opacity), stream, UI offscreen)
 ├─ assets/local/models/pose/   pose_landmarker_lite.task (diunduh otomatis, lokal)
 ├─ assets/local/models/face/   face_landmarker.task + hair_segmenter.tflite (diunduh otomatis, lokal)
 ├─ assets/local/face/          kina_face.png (foto wajah referensi, lokal)
@@ -159,8 +199,8 @@ facelive\venv\Scripts\python.exe -m unittest discover -s tests -v
 python tools\selfcheck.py
 ```
 
-- Tes unit mencakup warp pinggang/panjang kaki, worker pose async, parser landmark wajah, kontur/rambut, komposisi frame 9:16, perintah FFmpeg + batas thread x264, streaming FLV lokal, `CameraGrabber` (frame terbaru, error, stop), fallback DirectML→CPU (suara dan model swapper wajah), chunk suara aman 80 ms + restart bersih, koalesensi pratinjau, migrasi setelan lama, dan smoke test UI offscreen (`QT_QPA_PLATFORM=offscreen` diatur otomatis oleh tes).
-- `selfcheck.py` memeriksa berkas inti, launcher, orkestrator, modul aplikasi, ketersediaan model lokal, dan kebersihan bahasa.
+- Tes unit mencakup warp pinggang/panjang kaki, worker pose async, parser landmark wajah, kontur/rambut, kontrol paritas wajah (jaga mulut, area dahi, kekuatan swap), komposisi frame 9:16, perintah FFmpeg + batas thread x264, streaming FLV lokal, `CameraGrabber` (frame terbaru, error, stop), fallback DirectML→CPU (suara dan model swapper wajah), chunk suara aman 80 ms + restart bersih, tuning suara (nada/index/proteksi/konteks/gain), unggah index pendamping, profil tuning per model, koalesensi pratinjau, migrasi setelan lama, dan smoke test UI offscreen (`QT_QPA_PLATFORM=offscreen` diatur otomatis oleh tes).
+- `selfcheck.py` memeriksa berkas inti, launcher, orkestrator, modul aplikasi, kontrol paritas wajah/suara, ketersediaan model lokal, dan kebersihan bahasa (109 pemeriksaan).
 
 ## Performa di laptop ini (RTX 2050 4 GB, 16 thread)
 
