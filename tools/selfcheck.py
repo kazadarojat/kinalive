@@ -185,6 +185,13 @@ def t_language():
             bad.append(f.name)
     check("tidak ada aksara Mandarin/Jepang di berkas proyek", not bad, ", ".join(bad))
 
+    readme = (ROOT / "README.md").read_text(encoding="utf-8", errors="replace")
+    notice = (ROOT / "NOTICE").read_text(encoding="utf-8", errors="replace")
+    check("README fokus dua fitur inti",
+          "Live Voice Changer" in readme and "Live Face/Body Changer" in readme)
+    check("proyek mandiri tanpa tautan sumber utama lama",
+          "github.com/cyber-xiaoya" not in readme and "github.com/cyber-xiaoya" not in notice)
+
 
 def main() -> int:
     print("Kinalive selfcheck (offline)")

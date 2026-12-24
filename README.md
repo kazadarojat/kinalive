@@ -1,9 +1,9 @@
-# Kinalive — Face Tracking + Voice Changer Real-time
+# Kinalive — Live Voice Changer & Live Face/Body Changer
 
-Kinalive hanya fokus pada dua hal untuk live TikTok:
+Kinalive adalah proyek live realtime mandiri dengan **dua fitur inti**:
 
-1. **Tracking dan filter wajah real-time** — kamera diubah dengan face swap (Deep-Live-Cam/FaceLive) mengikuti gerakan wajah tiap frame.
-2. **Ubah suara real-time** — mikrofon diubah langsung dengan model RVC (VCClient/VoiceLive) tanpa perantara.
+1. **Live Voice Changer** — mikrofon diubah langsung dengan model RVC (VCClient/VoiceLive) tanpa perantara.
+2. **Live Face/Body Changer** — kamera diubah secara realtime dengan tracking dan filter visual (FaceLive/Deep-Live-Cam): wajah mengikuti gerakan tiap frame, tubuh tetap ter-frame rapi untuk live vertikal.
 
 ```
 Mik    ─► VoiceLive (RVC, chunk 60 ms) ──────────────► CABLE Input / speaker ─► OBS
@@ -58,7 +58,7 @@ Opsi diteruskan lewat `Mulai-LiveTikTok.cmd --opsi`:
 - `--face-det 160|320|640` — ukuran deteksi wajah.
 - `--no-obs`, `--no-face`, `--no-voice` — jalankan sebagian saja.
 
-## Tracking + filter wajah (FaceLive)
+## 2. Live Face/Body Changer (FaceLive)
 
 - **Wajah**: pilih foto referensi di **Pilih wajah** (`assets\local\face\`).
 - **Kamera**: pilih kamera (0), lalu klik **Langsung**.
@@ -68,7 +68,7 @@ Opsi diteruskan lewat `Mulai-LiveTikTok.cmd --opsi`:
 - Di mesin ini tracking memakai **CPU 320** (deteksi ±14 ms saat idle) dan swap memakai **GPU DirectML** (±30–40 ms). Pemisahan ini menghindari error DirectML pada deteksi 160/320 sekaligus membuat swap tidak berebut GPU dengan detektor.
 - `Mulai-FaceLive.cmd` menjalankan FaceLive mandiri dengan tuning yang sama.
 
-## Ubah suara (VoiceLive)
+## 1. Live Voice Changer (VoiceLive)
 
 Launcher sudah mengatur VoiceLive. Untuk mengubah manual, jalankan `Mulai-VoiceLive.cmd` atau `Mulai-LiveTikTok.cmd --open-ui --no-tune`:
 
@@ -136,9 +136,9 @@ Kinalive/
 ├─ LICENSE / NOTICE            Wajib dipertahankan (AGPL-3.0)
 ```
 
-## Kredit
+## Lisensi dan komponen pihak ketiga
 
-Berdasarkan [cyber-xiaoya-live](https://github.com/cyber-xiaoya/cyber-xiaoya-live) oleh Tiangong Kaizhen / AI Girl Universe Project Group. Kode sumber berlisensi GNU AGPL-3.0; lihat `LICENSE` dan `NOTICE` untuk ketentuan merek dan materi yang tidak tercakup AGPL.
+Kinalive adalah proyek mandiri. Kode sumber berlisensi GNU AGPL-3.0; lihat `LICENSE` dan `NOTICE`. Atribusi lisensi dari riwayat awal proyek tetap dipertahankan di `NOTICE`, tetapi Kinalive bukan bagian resmi dan tidak bergantung pada proyek lain.
 
 Komponen live (lokal, tidak masuk git):
 

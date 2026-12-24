@@ -1,21 +1,11 @@
-Saibo Xiaoya Live Edition (Avatar Digital Komponen)
-Copyright (C) 2026 Tiangong Kaizhen / AI Girl Universe Project Group
+Kinalive — Live Voice Changer & Live Face/Body Changer
 
-**Kode sumber** repositori ini dilisensikan di bawah GNU Affero General Public License v3.0 (lihat LICENSE).
+Kinalive adalah proyek mandiri dengan dua fitur inti: live voice changer dan live face/body changer.
+Kode sumber repositori ini dilisensikan di bawah GNU Affero General Public License v3.0 (lihat LICENSE).
 
-Materi berikut **tidak** tercakup dalam lisensi AGPL-3.0 dan hak ciptanya dimiliki oleh penulis;
-tanpa izin tertulis tidak boleh digunakan untuk tujuan komersial maupun didistribusikan ulang:
-
-  1. Aset karakter (gambar, video, model karakter, dan turunannya)
-  2. Audio referensi, teks referensi, dan model suara kloning
-  3. Prompt persona, naskah, daftar lagu, dan isi pustaka gerakan
-  4. Nama proyek "Saibo Xiaoya", logo, dan tanda identitas terkait
-
-Tentang nama dan tanda identitas: nama dan logo proyek digunakan untuk merujuk rilis resmi proyek ini.
-Pihak ketiga tidak boleh merilis, menjual, atau mempromosikan versi modifikasinya atas nama proyek ini,
-dan tidak boleh menyiratkan adanya hubungan resmi dengan proyek ini.
+Atribusi lisensi: riwayat awal proyek ini berangkat dari Saibo Xiaoya Live Edition / cyber-xiaoya-live
+(Copyright (C) 2026 Tiangong Kaizhen / AI Girl Universe Project Group) di bawah AGPL-3.0.
+Kinalive bukan bagian resmi proyek tersebut dan tidak menggunakan nama, logo, atau aset karakter proyek tersebut.
 
 Komponen pihak ketiga (Deep-Live-Cam, VCClient / voice-changer, Python, OBS Studio, ffmpeg, dll.)
-mengikuti lisensi masing-masing; lihat README.md bagian Kredit.
-
-Satu-satunya kanal rilis resmi: https://github.com/cyber-xiaoya/cyber-xiaoya-live
+mengikuti lisensi masing-masing; lihat README.md bagian Lisensi dan komponen pihak ketiga.
