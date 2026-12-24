@@ -38,7 +38,7 @@ if str(TOOLS_DIR) not in sys.path:
 
 from kinalive_face import DEFAULT_FACE, FACE_LANDMARKER_MODEL  # noqa: E402
 from kinalive_stream import RtmpStreamer, find_ffmpeg  # noqa: E402
-from kinalive_visual import VisualPipeline  # noqa: E402
+from kinalive_visual import VisualPipeline, list_camera_devices  # noqa: E402
 from kinalive_voice import VoiceService  # noqa: E402
 
 APP_NAME = "Kinalive"
@@ -56,6 +56,7 @@ STREAM_SIZES = [
 
 DEFAULT_SETTINGS = {
     "camera_index": 0,
+    "camera_name": "",
     "capture_width": 640,
     "capture_height": 480,
     "mirror": True,
@@ -235,14 +236,23 @@ class MainWindow(QMainWindow):
         left_layout.addWidget(self.preview_label, 1)
 
         cam_group = QGroupBox("Kamera")
-        cam_row = QHBoxLayout(cam_group)
+        cam_layout = QVBoxLayout(cam_group)
+        cam_layout.setSpacing(6)
+        cam_pick_row = QHBoxLayout()
+        cam_pick_row.setSpacing(8)
+        cam_pick_row.addWidget(QLabel("Kamera"))
+        self.camera_combo = QComboBox()
+        self.camera_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.camera_combo.setToolTip("Pilih kamera yang dipakai untuk pratinjau dan live")
+        cam_pick_row.addWidget(self.camera_combo, 1)
+        self.cam_refresh_btn = QPushButton("Segarkan")
+        self.cam_refresh_btn.setToolTip("Cari ulang kamera yang terpasang")
+        self.cam_refresh_btn.clicked.connect(self._refresh_cameras)
+        cam_pick_row.addWidget(self.cam_refresh_btn)
+        cam_layout.addLayout(cam_pick_row)
+
+        cam_row = QHBoxLayout()
         cam_row.setSpacing(8)
-        cam_row.addWidget(QLabel("Perangkat"))
-        self.camera_spin = QSpinBox()
-        self.camera_spin.setRange(0, 9)
-        self.camera_spin.setFixedWidth(72)
-        self.camera_spin.setAlignment(Qt.AlignCenter)
-        cam_row.addWidget(self.camera_spin)
         self.res_combo = QComboBox()
         for label, w, h in RESOLUTIONS:
             self.res_combo.addItem(label, (w, h))
@@ -259,6 +269,7 @@ class MainWindow(QMainWindow):
         self.cam_stop_btn.setEnabled(False)
         self.cam_stop_btn.clicked.connect(self._stop_camera)
         cam_row.addWidget(self.cam_stop_btn)
+        cam_layout.addLayout(cam_row)
         left_layout.addWidget(cam_group)
 
         self.visual_status_label = QLabel("Visual: kamera belum aktif")
@@ -560,7 +571,11 @@ class MainWindow(QMainWindow):
 
     def _apply_settings(self) -> None:
         s = self.settings
-        self.camera_spin.setValue(int(s.get("camera_index", 0)))
+        self._populate_cameras(
+            list_camera_devices(),
+            int(s.get("camera_index", 0)),
+            str(s.get("camera_name") or ""),
+        )
         res = (int(s.get("capture_width", 640)), int(s.get("capture_height", 480)))
         idx = self.res_combo.findData(res)
         self.res_combo.setCurrentIndex(idx if idx >= 0 else 0)
@@ -604,7 +619,8 @@ class MainWindow(QMainWindow):
         try:
             res = self.res_combo.currentData() or (640, 480)
             data = {
-                "camera_index": int(self.camera_spin.value()),
+                "camera_index": self._current_camera_index(),
+                "camera_name": self._current_camera_name(),
                 "capture_width": int(res[0]),
                 "capture_height": int(res[1]),
                 "mirror": bool(self.mirror_cb.isChecked()),
@@ -635,6 +651,73 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
+    # --------------------------------------------------------------- kamera
+    def _populate_cameras(self, devices: list[tuple[int, str]], preferred_index: int = 0,
+                          preferred_name: str = "") -> None:
+        cleaned: list[tuple[int, str]] = []
+        seen: set[int] = set()
+        for item in devices or []:
+            try:
+                idx = int(item[0])
+                name = str(item[1]).strip()
+            except Exception:
+                continue
+            if idx < 0 or idx in seen:
+                continue
+            seen.add(idx)
+            cleaned.append((idx, name or f"Kamera {idx}"))
+        if not cleaned:
+            cleaned = [(i, f"Kamera {i}") for i in range(4)]
+        name_known = bool(preferred_name) and any(name == preferred_name for _, name in cleaned)
+        if preferred_index not in seen and not name_known:
+            cleaned.append((preferred_index, f"Kamera {preferred_index}"))
+            cleaned.sort(key=lambda pair: pair[0])
+        self.camera_combo.blockSignals(True)
+        self.camera_combo.clear()
+        chosen = -1
+        for idx, name in cleaned:
+            label = name if name.lower().startswith("kamera") else f"{idx} - {name}"
+            self.camera_combo.addItem(label, (idx, name))
+            if preferred_name and name == preferred_name:
+                chosen = self.camera_combo.count() - 1
+            elif chosen < 0 and idx == preferred_index:
+                chosen = self.camera_combo.count() - 1
+        if chosen < 0:
+            chosen = 0
+        self.camera_combo.setCurrentIndex(chosen)
+        self.camera_combo.blockSignals(False)
+
+    def _current_camera_index(self) -> int:
+        data = self.camera_combo.currentData()
+        if isinstance(data, (tuple, list)) and data:
+            try:
+                return int(data[0])
+            except Exception:
+                return 0
+        try:
+            return int(data)
+        except Exception:
+            return 0
+
+    def _current_camera_name(self) -> str:
+        data = self.camera_combo.currentData()
+        if isinstance(data, (tuple, list)) and len(data) >= 2:
+            return str(data[1])
+        return ""
+
+    def _refresh_cameras(self) -> None:
+        if self.pipeline is not None:
+            self._append_log("Hentikan kamera dulu sebelum menyegarkan daftar kamera.")
+            return
+        index = self._current_camera_index()
+        name = self._current_camera_name()
+        devices = list_camera_devices()
+        self._populate_cameras(devices, index, name)
+        self._append_log(
+            f"Daftar kamera diperbarui: {self.camera_combo.count()} perangkat. "
+            f"Terpilih: {self._current_camera_index()} - {self._current_camera_name()}."
+        )
+
     def _stream_size_key(self) -> str:
         value = self.size_combo.currentData()
         if value == "camera":
@@ -657,7 +740,8 @@ class MainWindow(QMainWindow):
     def _visual_config(self) -> dict:
         res = self.res_combo.currentData() or (640, 480)
         return {
-            "camera_index": int(self.camera_spin.value()),
+            "camera_index": self._current_camera_index(),
+            "camera_name": self._current_camera_name(),
             "capture_width": int(res[0]),
             "capture_height": int(res[1]),
             "mirror": bool(self.mirror_cb.isChecked()),
@@ -680,7 +764,8 @@ class MainWindow(QMainWindow):
     def _set_camera_running(self, running: bool) -> None:
         self.cam_start_btn.setEnabled(not running)
         self.cam_stop_btn.setEnabled(running)
-        self.camera_spin.setEnabled(not running)
+        self.camera_combo.setEnabled(not running)
+        self.cam_refresh_btn.setEnabled(not running)
         self.res_combo.setEnabled(not running)
         self.header_state.setText("Kamera aktif" if running else ("Live" if self.streamer else "Siap"))
 

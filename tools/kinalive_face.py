@@ -18,6 +18,11 @@ from typing import Any, Callable
 import cv2
 import numpy as np
 
+try:
+    from kinalive_stabilize import OneEuroFilter
+except ImportError:  # saat diimpor sebagai tools.kinalive_face
+    from tools.kinalive_stabilize import OneEuroFilter
+
 ROOT = Path(__file__).resolve().parents[1]
 FACE_DIR = ROOT / "facelive"
 FACE_MODEL_DIR = ROOT / "assets" / "local" / "models" / "face"
@@ -164,6 +169,44 @@ class FaceTracker:
             return None
         pts = np.array([[p.x * w, p.y * h] for p in faces[0]], dtype=np.float32)
         return face_from_mesh(pts)
+
+
+class FaceStabilizer:
+    """Haluskan landmark wajah 478 titik agar swap dan rambut tidak bergetar.
+
+    Deteksi MediaPipe diperbarui tiap ~33 ms; filter One Euro meredam
+    goyangan kecil (kamera/kompresi) saat wajah diam dan tetap mengikuti
+    gerakan cepat karena cut-off naik seiring kecepatan.
+    """
+
+    def __init__(self):
+        self._kps = OneEuroFilter(min_cutoff=1.3, beta=0.012)
+        self._bbox = OneEuroFilter(min_cutoff=1.0, beta=0.006)
+        self._oval = OneEuroFilter(min_cutoff=1.2, beta=0.010)
+
+    def reset(self) -> None:
+        self._kps.reset()
+        self._bbox.reset()
+        self._oval.reset()
+
+    def update(self, target: Any, now: float | None = None) -> SimpleNamespace | None:
+        if target is None:
+            return None
+        kps_raw = getattr(target, "kps", None)
+        bbox_raw = getattr(target, "bbox", None)
+        if kps_raw is None or bbox_raw is None:
+            return target
+        t = time.monotonic() if now is None else float(now)
+        kps = self._kps.filter(kps_raw, t)
+        bbox = self._bbox.filter(bbox_raw, t)
+        oval_raw = getattr(target, "oval", None)
+        oval = self._oval.filter(oval_raw, t) if oval_raw is not None else None
+        return SimpleNamespace(
+            bbox=bbox,
+            kps=kps,
+            det_score=getattr(target, "det_score", 1.0),
+            oval=oval,
+        )
 
 
 class HairSegmenter:
@@ -358,12 +401,26 @@ def _target_hair_lab(frame: np.ndarray, bbox: Any) -> tuple[np.ndarray, np.ndarr
 
 
 def _match_hair_tone(warped: np.ndarray, warped_mask: np.ndarray, frame: np.ndarray,
-                     bbox: Any) -> np.ndarray:
-    """Cocokkan terang/warna ponih dengan rambut target agar menyatu dengan adegan."""
+                     bbox: Any, state: dict | None = None,
+                     state_alpha: float = 0.18) -> np.ndarray:
+    """Cocokkan terang/warna ponih dengan rambut target agar menyatu dengan adegan.
+
+    Bila ``state`` diberikan, statistik warna target dirata-ratakan antar frame
+    supaya ponih tidak berkedip saat kepala bergerak di bawah cahaya berbeda.
+    """
     stats = _target_hair_lab(frame, bbox)
     if stats is None:
         return warped
     dst_mean, dst_std = stats
+    if state is not None:
+        prev_mean = state.get("dst_mean")
+        prev_std = state.get("dst_std")
+        if prev_mean is not None and prev_std is not None and len(prev_mean) == len(dst_mean):
+            a = max(0.0, min(1.0, float(state_alpha)))
+            dst_mean = prev_mean * (1.0 - a) + dst_mean * a
+            dst_std = prev_std * (1.0 - a) + dst_std * a
+        state["dst_mean"] = np.asarray(dst_mean, dtype=np.float32)
+        state["dst_std"] = np.asarray(dst_std, dtype=np.float32)
     selected = warped_mask > 180
     if int(selected.sum()) < 40:
         return warped
@@ -382,7 +439,7 @@ def _match_hair_tone(warped: np.ndarray, warped_mask: np.ndarray, frame: np.ndar
 
 
 def warp_hair_layer(frame: np.ndarray, hair: dict | None, target: Any,
-                    strength: float = 1.0) -> np.ndarray:
+                    strength: float = 1.0, state: dict | None = None) -> np.ndarray:
     """Tempelkan rambut/poni sumber ke frame target mengikuti 5 titik wajah.
 
     Bila target berupa objek hasil tracker (punya bbox), warna ponih dicocokkan
@@ -436,7 +493,7 @@ def warp_hair_layer(frame: np.ndarray, hair: dict | None, target: Any,
     rw, rh = x2 - x1, y2 - y1
     warped = cv2.warpAffine(img, local, (rw, rh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     warped_mask = cv2.warpAffine(mask, local, (rw, rh), flags=cv2.INTER_LINEAR, borderValue=0)
-    warped = _match_hair_tone(warped, warped_mask, frame, bbox)
+    warped = _match_hair_tone(warped, warped_mask, frame, bbox, state=state)
     alpha = cv2.GaussianBlur(warped_mask, (5, 5), 0).astype(np.float32) / 255.0
     alpha = np.clip(alpha * 1.04 * strength, 0.0, 1.0)
     if eye_y is not None and fh > 4.0:
@@ -508,8 +565,14 @@ def composite_face_contour(original: np.ndarray, swapped: np.ndarray,
 
 
 def refine_face_swap(original: np.ndarray, swapped: np.ndarray, target: Any,
-                     face_alpha: np.ndarray | None = None) -> np.ndarray:
-    """Selaraskan tone kulit, tekstur, dan ketajaman hasil swap di area wajah."""
+                     face_alpha: np.ndarray | None = None,
+                     state: dict | None = None,
+                     state_alpha: float = 0.22) -> np.ndarray:
+    """Selaraskan tone kulit, tekstur, dan ketajaman hasil swap di area wajah.
+
+    ``state`` menyimpan statistik warna antar frame (EMA) agar koreksi tone
+    tidak berkedip ketika statistik ROI berubah sedikit demi sedikit.
+    """
     if original is None or swapped is None or original.shape != swapped.shape:
         return swapped
     bbox = getattr(target, "bbox", None)
@@ -539,16 +602,35 @@ def refine_face_swap(original: np.ndarray, swapped: np.ndarray, target: Any,
     lab_swap = cv2.cvtColor(swap_roi, cv2.COLOR_BGR2LAB).astype(np.float32)
     lab_orig = cv2.cvtColor(orig_roi, cv2.COLOR_BGR2LAB).astype(np.float32)
     weights = (0.72, 0.34, 0.34)
-    for ch, weight in enumerate(weights):
+    src_means, dst_means, src_stds, dst_stds = [], [], [], []
+    for ch in range(3):
         src_vals = lab_swap[..., ch][region]
         dst_vals = lab_orig[..., ch][region]
-        src_mean = float(src_vals.mean())
-        dst_mean = float(dst_vals.mean())
-        src_std = max(1.0, float(src_vals.std()))
-        dst_std = max(1.0, float(dst_vals.std()))
-        ratio = float(np.clip(dst_std / src_std, 0.65, 1.35))
+        src_means.append(float(src_vals.mean()))
+        dst_means.append(float(dst_vals.mean()))
+        src_stds.append(max(1.0, float(src_vals.std())))
+        dst_stds.append(max(1.0, float(dst_vals.std())))
+    if state is not None:
+        cur = {
+            "src_mean": np.asarray(src_means, dtype=np.float32),
+            "dst_mean": np.asarray(dst_means, dtype=np.float32),
+            "src_std": np.asarray(src_stds, dtype=np.float32),
+            "dst_std": np.asarray(dst_stds, dtype=np.float32),
+        }
+        a = max(0.0, min(1.0, float(state_alpha)))
+        for key, value in cur.items():
+            prev = state.get(key)
+            if prev is not None and getattr(prev, "shape", None) == value.shape:
+                cur[key] = prev * (1.0 - a) + value * a
+            state[key] = cur[key]
+        src_means = [float(v) for v in cur["src_mean"]]
+        dst_means = [float(v) for v in cur["dst_mean"]]
+        src_stds = [float(v) for v in cur["src_std"]]
+        dst_stds = [float(v) for v in cur["dst_std"]]
+    for ch, weight in enumerate(weights):
+        ratio = float(np.clip(dst_stds[ch] / src_stds[ch], 0.65, 1.35))
         ratio = 1.0 + weight * (ratio - 1.0)
-        matched = (lab_swap[..., ch] - src_mean) * ratio + dst_mean
+        matched = (lab_swap[..., ch] - src_means[ch]) * ratio + dst_means[ch]
         lab_swap[..., ch] = lab_swap[..., ch] * (1.0 - weight) + matched * weight
     colored = cv2.cvtColor(np.clip(lab_swap, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
 
@@ -580,6 +662,8 @@ class FaceSwapEngine:
         self._source_path: str | None = None
         self._hair: dict | None = None
         self._last_swap_applied = False
+        self._refine_state: dict = {}
+        self._hair_state: dict = {}
 
     def prepare_environment(self) -> None:
         if self._prepared:
@@ -615,12 +699,17 @@ class FaceSwapEngine:
             self._source = None
             self._source_path = None
             self._hair = None
+            self._refine_state.clear()
+            self._hair_state.clear()
             return None
         source_path = Path(path).resolve()
         if not source_path.is_file():
             raise RuntimeError(f"Foto wajah tidak ditemukan: {path}")
         stat = source_path.stat()
         cache_key = (str(source_path), int(stat.st_mtime), int(stat.st_size))
+        if self._source_path != str(source_path):
+            self._refine_state.clear()
+            self._hair_state.clear()
         cached = _SOURCE_CACHE.get(cache_key)
         if cached is not None:
             self._source = cached
@@ -664,12 +753,14 @@ class FaceSwapEngine:
             if not np.array_equal(frame, original):
                 self._last_swap_applied = True
                 composite, alpha = composite_face_contour(original, frame, target)
-                frame = refine_face_swap(original, composite, target, alpha)
+                frame = refine_face_swap(original, composite, target, alpha,
+                                         state=self._refine_state)
             else:
                 # Swap async belum siap: jangan tempel rambut di atas wajah lama.
                 frame = original
         if hair and self._last_swap_applied and self._hair is not None:
-            frame = warp_hair_layer(frame, self._hair, target, hair_strength)
+            frame = warp_hair_layer(frame, self._hair, target, hair_strength,
+                                    state=self._hair_state)
         return frame
 
     @property

@@ -48,13 +48,20 @@ class AppTest(unittest.TestCase):
         self.settings_path = Path(self.tmp.name) / "settings.json"
         self._old_env = os.environ.get("KINALIVE_APP_SETTINGS")
         os.environ["KINALIVE_APP_SETTINGS"] = str(self.settings_path)
+        self._old_camera_list = appmod.list_camera_devices
+        appmod.list_camera_devices = lambda: [
+            (0, "HD Webcam"), (1, "VTubeStudioCam"), (2, "OBS Virtual Camera"),
+        ]
         self.settings_path.write_text(json.dumps({
             "stream_url": "rtmp://live.example.com/app/SUPER_SECRET_KEY",
             "stream_size": "720x1280",
             "stream_bitrate": 3456,
+            "camera_index": 1,
+            "camera_name": "VTubeStudioCam",
         }), encoding="utf-8")
 
     def tearDown(self):
+        appmod.list_camera_devices = self._old_camera_list
         if self._old_env is None:
             os.environ.pop("KINALIVE_APP_SETTINGS", None)
         else:
@@ -148,6 +155,56 @@ class AppTest(unittest.TestCase):
         w._reset_body()
         self.assertEqual(dummy.configs[-1].get("waist"), 0)
         self.assertEqual(dummy.configs[-1].get("leg_length"), 0)
+        w.pipeline = None
+
+    def test_camera_selection_ui_and_persistence(self):
+        w = self._make_window()
+        labels = [w.camera_combo.itemText(i) for i in range(w.camera_combo.count())]
+        self.assertEqual(labels, ["0 - HD Webcam", "1 - VTubeStudioCam", "2 - OBS Virtual Camera"])
+        self.assertEqual(w._current_camera_index(), 1)
+        self.assertEqual(w._current_camera_name(), "VTubeStudioCam")
+        idx = w.camera_combo.findText("2 - OBS Virtual Camera")
+        self.assertGreaterEqual(idx, 0)
+        w.camera_combo.setCurrentIndex(idx)
+        cfg = w._visual_config()
+        self.assertEqual(cfg["camera_index"], 2)
+        self.assertEqual(cfg["camera_name"], "OBS Virtual Camera")
+        w._set_camera_running(True)
+        self.assertFalse(w.camera_combo.isEnabled())
+        self.assertFalse(w.cam_refresh_btn.isEnabled())
+        w._set_camera_running(False)
+        self.assertTrue(w.camera_combo.isEnabled())
+        self.assertTrue(w.cam_refresh_btn.isEnabled())
+        w._voice_touched = False
+        w.close()
+        data = json.loads(self.settings_path.read_text(encoding="utf-8"))
+        self.assertEqual(data["camera_index"], 2)
+        self.assertEqual(data["camera_name"], "OBS Virtual Camera")
+
+        # Urutan perangkat berubah: pilihan tetap mengikuti nama kamera.
+        appmod.list_camera_devices = lambda: [
+            (0, "OBS Virtual Camera"), (1, "HD Webcam"), (2, "VTubeStudioCam"),
+        ]
+        w2 = self._make_window()
+        self.assertEqual(w2._current_camera_name(), "OBS Virtual Camera")
+        self.assertEqual(w2._current_camera_index(), 0)
+        w2._voice_touched = False
+
+    def test_refresh_cameras_preserves_selection_and_blocks_while_running(self):
+        w = self._make_window()
+        idx = w.camera_combo.findText("2 - OBS Virtual Camera")
+        w.camera_combo.setCurrentIndex(idx)
+        appmod.list_camera_devices = lambda: [(0, "OBS Virtual Camera"), (1, "HD Webcam")]
+        w._refresh_cameras()
+        self.assertEqual(w._current_camera_name(), "OBS Virtual Camera")
+        self.assertEqual(w._current_camera_index(), 0)
+        self.assertEqual(w.camera_combo.count(), 2)
+        self.assertIn("Daftar kamera diperbarui", w.log_view.toPlainText())
+
+        dummy = _DummyPipeline()
+        w.pipeline = dummy
+        w._refresh_cameras()
+        self.assertIn("Hentikan kamera dulu", w.log_view.toPlainText())
         w.pipeline = None
 
     def test_voice_status_formatting(self):

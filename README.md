@@ -19,9 +19,16 @@ Klik dua kali **`Mulai-Kinalive.cmd`**. Launcher menjalankan `tools\kinalive_app
 
 Saat pertama dibuka:
 
-- Kamera **tidak** menyala otomatis. Tekan **Mulai Kamera**.
+- Kamera **tidak** menyala otomatis. Pilih kamera di daftar **Kamera** (mis. HD Webcam, VTubeStudioCam, OBS Virtual Camera), lalu tekan **Mulai Kamera**. Tombol **Segarkan** mencari ulang perangkat; pilihan disimpan berdasarkan nama sehingga tetap benar walau urutan kamera berubah.
 - Model pose tubuh dimuat sekali (±1–2 detik).
 - Model wajah dimuat **di latar belakang** (±10–15 detik saat pertama kali karena InsightFace + model swap); pratinjau dan ubah bentuk tubuh sudah berjalan selama proses ini. Saat mulai ulang kamera di sesi yang sama, model sumber memakai cache dan jauh lebih cepat (<1 detik).
+
+## Pemilihan kamera dan kestabilan gambar
+
+- Daftar kamera diambil dari perangkat DirectShow (lewat `ffmpeg -list_devices`); bila tidak tersedia, aplikasi memeriksa indeks kamera secara langsung.
+- Wajah dilacak tiap ±33 ms lalu dihaluskan dengan filter **One Euro**: getaran kecil saat kepala diam diredam, tetapi gerakan cepat tetap diikuti. Statistik warna swap dan ponih juga dirata-ratakan antar frame agar tidak berkedip.
+- Pose tubuh dihaluskan berlapis (filter One Euro pada inferensi + interpolasi antar frame), sehingga medan warp tidak melonjak tiap 80 ms.
+- Daftar kamera dan tombol Segarkan dinonaktifkan saat kamera menyala; hentikan kamera dulu untuk mengganti perangkat.
 
 ## Tiga tab utama
 
@@ -35,7 +42,7 @@ Saat pertama dibuka:
 - **Kepekatan rambut** — slider 0–100% untuk mengatur kekuatan ponih yang ditempel.
 - Status di bawah pratinjau menampilkan FPS, resolusi, status pose tubuh, waktu proses, dan status wajah.
 
-Cara kerja singkat: MediaPipe Pose Landmarker (33 titik + mask segmentasi) diukur menjadi sumbu tubuh dan radius; medan perpindahan diterapkan dengan `cv2.remap` di grid 160 px. Wajah dilacak MediaPipe Face Landmarker 478 titik; pusat iris (2 mata), ujung hidung, dan sudut mulut dipakai sebagai 5 titik alignment, ditambah 36 titik Face Oval untuk membatasi hasil swap tepat di kontur wajah dengan tepi lembut (tanpa halo). InSwapper berjalan async di DirectML, hanya memproses crop terbaru; sebelum hasil pertama siap, frame tidak ditempeli rambut dan status menunjukkan "menyiapkan swap...". Hasil swap diselaraskan warnanya dengan tone kulit target (lebih kuat di adegan gelap), dipertajam, dan diberi sedikit tekstur kamera asli. Untuk rambut, MediaPipe Hair Segmenter mengekstrak ponih dari foto sumber sekali saat foto dimuat; kulit terang dan area mata sumber dibuang, lalu ponih ditempel dengan transformasi 5 titik yang sama, warnanya dicocokkan dengan rambut target, dan memudar sebelum garis mata. Pelacakan wajah dan pose berjalan di CPU agar tidak berebut VRAM dengan swap GPU.
+Cara kerja singkat: MediaPipe Pose Landmarker (33 titik + mask segmentasi) diukur menjadi sumbu tubuh dan radius; pose dihaluskan dengan filter One Euro lalu diinterpolasi antar frame agar tidak bergetar; medan perpindahan diterapkan dengan `cv2.remap` di grid 160 px. Wajah dilacak MediaPipe Face Landmarker 478 titik tiap ±33 ms, dihaluskan dengan FaceStabilizer (One Euro), lalu pusat iris (2 mata), ujung hidung, dan sudut mulut dipakai sebagai 5 titik alignment, ditambah 36 titik Face Oval untuk membatasi hasil swap tepat di kontur wajah dengan tepi lembut (tanpa halo). InSwapper berjalan async di DirectML, hanya memproses crop terbaru; sebelum hasil pertama siap, frame tidak ditempeli rambut dan status menunjukkan "menyiapkan swap...". Hasil swap diselaraskan warnanya dengan tone kulit target (lebih kuat di adegan gelap, statistik dirata-ratakan antar frame), dipertajam, dan diberi sedikit tekstur kamera asli. Untuk rambut, MediaPipe Hair Segmenter mengekstrak ponih dari foto sumber sekali saat foto dimuat; kulit terang dan area mata sumber dibuang, lalu ponih ditempel dengan transformasi 5 titik yang sama, warnanya dicocokkan dengan rambut target, dan memudar sebelum garis mata. Pelacakan wajah dan pose berjalan di CPU agar tidak berebut VRAM dengan swap GPU.
 
 ### 2. Suara
 
@@ -102,7 +109,7 @@ Kesimpulan: jalur yang layak adalah **reshape tubuh 2D berbasis pose + segmentas
 - Pengaturan aplikasi: `.cache/kinalive-app.json` (lokasi dapat diganti lewat env `KINALIVE_APP_SETTINGS`). Stream key tidak disimpan.
 - Log suara: `logs\vcclient-realtime.log`.
 - Status suara saat aplikasi tidak terbuka: `python tools\kinalive_realtime.py status` (opsional, warisan CLI).
-- Variabel lingkungan tuning: `KINALIVE_BODY_MS` (default 80), `KINALIVE_FACE_TRACK_MS` (default 66), `KINALIVE_MPEG` tidak dipakai; untuk FFmpeg gunakan `KINALIVE_FFMPEG`.
+- Variabel lingkungan tuning: `KINALIVE_BODY_MS` (default 80), `KINALIVE_FACE_TRACK_MS` (default 33), `KINALIVE_MPEG` tidak dipakai; untuk FFmpeg gunakan `KINALIVE_FFMPEG`.
 
 ## Struktur proyek
 
@@ -112,12 +119,13 @@ Kinalive/
 ├─ tools/kinalive_app.py       Aplikasi PySide6: pratinjau, tab Tubuh & Wajah, Suara, Live
 ├─ tools/kinalive_body.py      MediaPipe Pose + segmentasi + warp tubuh
 ├─ tools/kinalive_face.py      MediaPipe Face + Hair Segmenter + InSwapper async (via FaceLive)
+├─ tools/kinalive_stabilize.py Filter One Euro untuk menstabilkan landmark
 ├─ tools/kinalive_visual.py    Pipeline kamera -> tubuh -> wajah/rambut -> pratinjau/stream
 ├─ tools/kinalive_voice.py     Layanan suara realtime (VCClient/RVC)
 ├─ tools/kinalive_stream.py    Streaming FFmpeg RTMP (video + audio dshow)
 ├─ tools/kinalive_realtime.py  Orkestrator suara/CLI (dipakai layanan suara)
 ├─ tools/selfcheck.py          Cek mandiri offline
-├─ tests/                      33 tes unit (tubuh, wajah, kontur, rambut, stream, UI offscreen)
+├─ tests/                      40 tes unit (tubuh, wajah, kontur, rambut, stabilizer, kamera, stream, UI offscreen)
 ├─ assets/local/models/pose/   pose_landmarker_lite.task (diunduh otomatis, lokal)
 ├─ assets/local/models/face/   face_landmarker.task + hair_segmenter.tflite (diunduh otomatis, lokal)
 ├─ assets/local/face/          kina_face.png (foto wajah referensi, lokal)
@@ -152,7 +160,7 @@ python tools\selfcheck.py
 
 ## Pemecahan masalah
 
-- **Kamera tidak dapat dibuka** — tutup aplikasi lain yang memakai kamera, coba nomor perangkat lain di spinbox Kamera.
+- **Kamera tidak dapat dibuka** — tutup aplikasi lain yang memakai kamera, tekan **Segarkan** di daftar Kamera lalu pilih perangkat lain (mis. HD Webcam atau OBS Virtual Camera).
 - **Wajah tidak terdeteksi / swap tidak muncul** — pastikan pencahayaan cukup, hanya satu wajah, foto sumber jelas; tunggu log "Face swap siap; tracking + swap aktif".
 - **FPS rendah** — turunkan resolusi kamera ke 640x480, naikkan `KINALIVE_BODY_MS` (mis. 100) atau `KINALIVE_FACE_TRACK_MS` (mis. 80), tutup aplikasi berat.
 - **Live gagal karena perangkat audio** — VB-Cable belum terpasang atau nama perangkat berbeda; matikan "Sertakan audio" atau sesuaikan nama perangkat.

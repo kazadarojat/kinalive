@@ -10,6 +10,7 @@ panjang kaki (leg_length).
 """
 from __future__ import annotations
 
+import math
 import time
 import urllib.request
 from dataclasses import dataclass, field
@@ -18,6 +19,11 @@ from typing import Callable
 
 import cv2
 import numpy as np
+
+try:
+    from kinalive_stabilize import OneEuroFilter
+except ImportError:  # saat diimpor sebagai tools.kinalive_body
+    from tools.kinalive_stabilize import OneEuroFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_DIR = ROOT / "assets" / "local" / "models" / "pose"
@@ -81,6 +87,66 @@ class BodyPose:
     shoulder_width: float = 0.0
     height: int = 0
     width: int = 0
+
+
+class BodyStabilizer:
+    """Interpolasi pose antar frame agar warp tidak melonjak tiap inferensi.
+
+    Pose hasil inferensi (tiap ~80 ms) dikejar dengan konstanta waktu pendek
+    sehingga perubahan medan warp tersebar mulus ke beberapa frame kamera.
+    """
+
+    def __init__(self, tau: float = 0.045):
+        self.tau = float(tau)
+        self._lm: np.ndarray | None = None
+        self._vis: np.ndarray | None = None
+        self._radii: dict[str, float] = {}
+        self._mask: np.ndarray | None = None
+        self._t: float | None = None
+
+    def reset(self) -> None:
+        self._lm = None
+        self._vis = None
+        self._radii = {}
+        self._mask = None
+        self._t = None
+
+    def update(self, target: BodyPose | None, now: float) -> BodyPose | None:
+        if target is None:
+            self.reset()
+            return None
+        if (self._lm is None or self._t is None or self._lm.shape != target.landmarks.shape
+                or now - self._t > 0.5):
+            self._lm = target.landmarks.astype(np.float32).copy()
+            self._vis = target.visibility.astype(np.float32).copy()
+            self._radii = {k: float(v) for k, v in target.radii.items()}
+            self._mask = None if target.mask is None else target.mask.astype(np.float32).copy()
+            self._t = float(now)
+        else:
+            dt = float(min(max(now - self._t, 1e-3), 0.25))
+            self._t = float(now)
+            a = 1.0 - math.exp(-dt / max(1e-3, self.tau))
+            self._lm = self._lm * (1.0 - a) + target.landmarks * a
+            self._vis = self._vis * (1.0 - a) + target.visibility * a
+            radii: dict[str, float] = {}
+            for key, value in target.radii.items():
+                prev = self._radii.get(key)
+                radii[key] = float(value) if prev is None else prev * (1.0 - a) + float(value) * a
+            self._radii = radii
+            if (self._mask is not None and target.mask is not None
+                    and self._mask.shape == target.mask.shape):
+                self._mask = self._mask * (1.0 - a) + target.mask * a
+            else:
+                self._mask = None if target.mask is None else target.mask.astype(np.float32).copy()
+        return BodyPose(
+            landmarks=self._lm.astype(np.float32),
+            visibility=self._vis.astype(np.float32),
+            mask=self._mask,
+            radii=dict(self._radii),
+            shoulder_width=float(target.shoulder_width),
+            height=int(target.height),
+            width=int(target.width),
+        )
 
 
 def ensure_pose_model(variant: str = "lite", model_path: str | Path | None = None) -> Path:
@@ -353,7 +419,21 @@ class BodyReshaper:
         self._smooth_lm: np.ndarray | None = None
         self._smooth_vis: np.ndarray | None = None
         self._smooth_radii: dict[str, float] = {}
+        self._lm_filter = OneEuroFilter(min_cutoff=1.1, beta=0.010)
+        self._vis_filter = OneEuroFilter(min_cutoff=0.8, beta=0.002)
+        self._radius_filters: dict[str, OneEuroFilter] = {}
+        self._stabilizer = BodyStabilizer(tau=0.045)
         self._error_logged = False
+
+    def _reset_smoothing(self) -> None:
+        self._pose = None
+        self._smooth_lm = None
+        self._smooth_vis = None
+        self._smooth_radii = {}
+        self._radius_filters = {}
+        self._lm_filter.reset()
+        self._vis_filter.reset()
+        self._stabilizer.reset()
 
     def close(self) -> None:
         landmarker = getattr(self, "_landmarker", None)
@@ -397,10 +477,7 @@ class BodyReshaper:
         pose_landmarks = getattr(result, "pose_landmarks", None)
         if not pose_landmarks:
             if self._pose is not None and now - self._last_pose_time > POSE_GRACE_S:
-                self._pose = None
-                self._smooth_lm = None
-                self._smooth_vis = None
-                self._smooth_radii = {}
+                self._reset_smoothing()
             return
         lms = pose_landmarks[0]
         lm_px = np.array([[p.x * w, p.y * h] for p in lms], dtype=np.float32)
@@ -409,22 +486,23 @@ class BodyReshaper:
         pose = build_pose(lm_px, vis, mask, w, h)
         if pose is None:
             if self._pose is not None and now - self._last_pose_time > POSE_GRACE_S:
-                self._pose = None
+                self._reset_smoothing()
             return
 
         if self._smooth_lm is None or now - self._last_pose_time > POSE_GRACE_S:
-            self._smooth_lm = pose.landmarks.copy()
-            self._smooth_vis = pose.visibility.copy()
-            self._smooth_radii = dict(pose.radii)
-        else:
-            a = LANDMARK_ALPHA
-            self._smooth_lm = self._smooth_lm * (1.0 - a) + pose.landmarks * a
-            self._smooth_vis = self._smooth_vis * (1.0 - a) + pose.visibility * a
-            for key, value in pose.radii.items():
-                prev = self._smooth_radii.get(key)
-                self._smooth_radii[key] = value if prev is None else (
-                    prev * (1.0 - RADIUS_ALPHA) + value * RADIUS_ALPHA
-                )
+            self._lm_filter.reset()
+            self._vis_filter.reset()
+            self._radius_filters = {}
+        self._smooth_lm = self._lm_filter.filter(pose.landmarks, now)
+        self._smooth_vis = self._vis_filter.filter(pose.visibility, now)
+        smooth_radii: dict[str, float] = {}
+        for key, value in pose.radii.items():
+            flt = self._radius_filters.get(key)
+            if flt is None:
+                flt = OneEuroFilter(min_cutoff=0.9, beta=0.004)
+                self._radius_filters[key] = flt
+            smooth_radii[key] = float(flt.filter(np.array([value], dtype=np.float32), now)[0])
+        self._smooth_radii = smooth_radii
         pose.landmarks = self._smooth_lm.astype(np.float32)
         pose.visibility = self._smooth_vis.astype(np.float32)
         pose.radii = dict(self._smooth_radii)
@@ -447,7 +525,8 @@ class BodyReshaper:
             if not self._error_logged:
                 self._error_logged = True
                 self.log(f"Body pose gagal: {exc}")
-        out = warp_body(frame, self._pose, params)
-        info["pose"] = self._pose is not None
+        display = self._stabilizer.update(self._pose, now)
+        out = warp_body(frame, display, params)
+        info["pose"] = display is not None
         info["ms"] = (time.perf_counter() - t_start) * 1000.0
         return out, info

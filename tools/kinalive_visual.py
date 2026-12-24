@@ -6,6 +6,8 @@ callback. Tidak bergantung pada OBS atau UI FaceLive.
 from __future__ import annotations
 
 import os
+import re
+import subprocess
 import threading
 import time
 from typing import Callable
@@ -15,15 +17,85 @@ import numpy as np
 
 try:
     from kinalive_body import BodyReshaper, ReshapeParams
-    from kinalive_face import FaceSwapEngine, FaceTracker
+    from kinalive_face import FaceStabilizer, FaceSwapEngine, FaceTracker
 except ImportError:  # saat diimpor sebagai tools.kinalive_visual
     from tools.kinalive_body import BodyReshaper, ReshapeParams
-    from tools.kinalive_face import FaceSwapEngine, FaceTracker
+    from tools.kinalive_face import FaceStabilizer, FaceSwapEngine, FaceTracker
 
-FACE_TRACK_MS = float(os.environ.get("KINALIVE_FACE_TRACK_MS", "66"))
+FACE_TRACK_MS = float(os.environ.get("KINALIVE_FACE_TRACK_MS", "33"))
 BODY_INFER_MS = float(os.environ.get("KINALIVE_BODY_MS", "80"))
 FACE_LOSS_GRACE_S = 0.30
 STATS_INTERVAL_S = 0.25
+
+
+def _dshow_video_names() -> list[str]:
+    """Daftar nama kamera DirectShow lewat ffmpeg (urutan = indeks OpenCV)."""
+    if os.name != "nt":
+        return []
+    try:
+        from kinalive_stream import find_ffmpeg
+        ffmpeg = find_ffmpeg()
+    except Exception:
+        ffmpeg = None
+    if not ffmpeg:
+        return []
+    try:
+        proc = subprocess.run(
+            [ffmpeg, "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+            capture_output=True, text=True, errors="replace", timeout=6,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        text = (proc.stderr or "") + "\n" + (proc.stdout or "")
+    except Exception:
+        return []
+    names: list[str] = []
+    for line in text.splitlines():
+        match = re.search(r'"([^"]+)"\s+\(video\)', line)
+        if match:
+            name = match.group(1).strip()
+            if name and name not in names:
+                names.append(name)
+    return names
+
+
+def _probe_cameras(max_probe: int) -> list[tuple[int, str]]:
+    backend = cv2.CAP_DSHOW if os.name == "nt" else cv2.CAP_ANY
+    found: list[tuple[int, str]] = []
+    for index in range(max(1, int(max_probe))):
+        cap = None
+        try:
+            cap = cv2.VideoCapture(index, backend)
+            if not cap.isOpened():
+                continue
+            ok, _frame = cap.read()
+            if ok:
+                found.append((index, f"Kamera {index}"))
+        except Exception:
+            pass
+        finally:
+            if cap is not None:
+                try:
+                    cap.release()
+                except Exception:
+                    pass
+    return found
+
+
+def list_camera_devices(max_probe: int = 6) -> list[tuple[int, str]]:
+    """Daftar (indeks, nama) kamera yang bisa dipilih di UI."""
+    try:
+        names = _dshow_video_names()
+    except Exception:
+        names = []
+    if names:
+        return list(enumerate(names))
+    try:
+        found = _probe_cameras(max_probe)
+    except Exception:
+        found = []
+    if found:
+        return found
+    return [(i, f"Kamera {i}") for i in range(4)]
 
 
 class VisualPipeline:
@@ -90,11 +162,14 @@ class VisualPipeline:
         body = None
         engine = None
         tracker = None
+        face_stab = FaceStabilizer()
         try:
+            camera_name = str(cfg.get("camera_name") or "").strip()
+            camera_label = f"Kamera {index}" + (f" ({camera_name})" if camera_name else "")
             backend = cv2.CAP_DSHOW if os.name == "nt" else cv2.CAP_ANY
             cap = cv2.VideoCapture(index, backend)
             if not cap.isOpened():
-                self._safe(self._on_error, f"Kamera {index} tidak dapat dibuka. Tutup aplikasi lain yang memakai kamera.")
+                self._safe(self._on_error, f"{camera_label} tidak dapat dibuka. Pilih kamera lain atau tutup aplikasi yang memakai kamera.")
                 return
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, int(cfg.get("capture_width", 640)))
             cap.set(cv2.CAP_PROP_FRAME_HEIGHT, int(cfg.get("capture_height", 480)))
@@ -105,11 +180,11 @@ class VisualPipeline:
                 pass
             ok, first = cap.read()
             if not ok or first is None:
-                self._safe(self._on_error, f"Kamera {index} terbuka tetapi tidak mengirim gambar.")
+                self._safe(self._on_error, f"{camera_label} terbuka tetapi tidak mengirim gambar.")
                 return
             h0, w0 = first.shape[:2]
             self._safe(self._on_camera_ready, int(w0), int(h0))
-            self._safe(self._on_log, f"Kamera {index} aktif ({w0}x{h0}).")
+            self._safe(self._on_log, f"{camera_label} aktif ({w0}x{h0}).")
 
             body_failed = False
             loaded_face_key: tuple | None = None
@@ -244,6 +319,7 @@ class VisualPipeline:
                         face_error_key = None
                         last_target = None
                         last_clear_done = True
+                        face_stab.reset()
                         self._safe(self._on_log, "Face swap siap; tracking + swap aktif.")
                     else:
                         for obj in (r_tracker, r_engine):
@@ -261,6 +337,7 @@ class VisualPipeline:
                         engine.clear()
                         last_clear_done = True
                     last_target = None
+                    face_stab.reset()
                 else:
                     if not face_key[0]:
                         if face_error_key != face_key:
@@ -297,11 +374,13 @@ class VisualPipeline:
                             elif last_target is not None and now - last_face_seen > FACE_LOSS_GRACE_S:
                                 engine.clear()
                                 last_target = None
-                        if last_target is not None:
+                                face_stab.reset()
+                        stable_target = face_stab.update(last_target, now) if last_target is not None else None
+                        if stable_target is not None:
                             face_tracked = True
                             try:
                                 frame = engine.swap(
-                                    last_target, frame,
+                                    stable_target, frame,
                                     hair=bool(cfg.get("hair_swap", True)),
                                     hair_strength=float(cfg.get("hair_strength", 1.0)),
                                 )

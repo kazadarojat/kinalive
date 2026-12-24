@@ -54,12 +54,14 @@ def t_files():
         "tools/kinalive_app.py",
         "tools/kinalive_body.py",
         "tools/kinalive_face.py",
+        "tools/kinalive_stabilize.py",
         "tools/kinalive_voice.py",
         "tools/kinalive_stream.py",
         "tools/kinalive_visual.py",
         "tools/selfcheck.py",
         "tests/test_kinalive_body.py",
         "tests/test_kinalive_face.py",
+        "tests/test_kinalive_stabilize.py",
         "tests/test_kinalive_stream.py",
         "tests/test_kinalive_app.py",
     ):
@@ -117,8 +119,18 @@ def t_app():
     check("key field bermode password", "setEchoMode(QLineEdit.Password)" in app)
     check("visual tidak auto-start kamera", "self.pipeline = None" in app and "KINALIVE_APP_AUTOCLOSE_MS" in app)
     check("pipeline default pose 80 ms", '"KINALIVE_BODY_MS", "80"' in visual)
-    check("pipeline default wajah 66 ms", '"KINALIVE_FACE_TRACK_MS", "66"' in visual)
+    check("pipeline default wajah 33 ms", '"KINALIVE_FACE_TRACK_MS", "33"' in visual)
     check("pipeline memuat model wajah async", "Kinalive.FaceLoad" in visual and "face_loading" in visual)
+    check("penstabil wajah One Euro + EMA warna",
+          "OneEuroFilter" in (ROOT / "tools" / "kinalive_stabilize.py").read_text(encoding="utf-8")
+          and "FaceStabilizer" in face and "FaceStabilizer" in visual
+          and "state=self._refine_state" in face and "state=self._hair_state" in face)
+    check("penstabil pose tubuh antar frame",
+          "BodyStabilizer" in body and "OneEuroFilter" in body)
+    check("pilih kamera: daftar perangkat + nama tersimpan",
+          "camera_combo" in app and "list_camera_devices" in app
+          and "camera_name" in app and "camera_name" in visual
+          and "def list_camera_devices" in visual)
     check("streamer ffmpeg tanpa OBS + audio dshow",
           "dshow" in stream and "libx264" in stream and "flv" in stream)
     check("face tracker MediaPipe + cache sumber",
