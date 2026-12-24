@@ -15,7 +15,7 @@ Tentang nama dan tanda identitas: nama dan logo proyek digunakan untuk merujuk r
 Pihak ketiga tidak boleh merilis, menjual, atau mempromosikan versi modifikasinya atas nama proyek ini,
 dan tidak boleh menyiratkan adanya hubungan resmi dengan proyek ini.
 
-Komponen pihak ketiga (FastAPI, httpx, uvicorn, websockets, dll.) mengikuti lisensi masing-masing;
-lihat requirements.txt dan repositori dependensi terkait.
+Komponen pihak ketiga (Deep-Live-Cam, VCClient / voice-changer, Python, OBS Studio, ffmpeg, dll.)
+mengikuti lisensi masing-masing; lihat README.md bagian Kredit.
 
 Satu-satunya kanal rilis resmi: https://github.com/cyber-xiaoya/cyber-xiaoya-live

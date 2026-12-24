@@ -1,13 +1,13 @@
 r"""Kinalive - Live Realtime (voice changer langsung + face tracking/filter).
 
-Jalur ini TIDAK memakai LLM maupun TTS:
-  Mic  -> VoiceLive (RVC / VCClient, langsung)  -> CABLE Input / speaker
-  Kamera -> FaceLive (Deep-Live-Cam, tracking + face swap/filter) -> OBS -> TikTok
+Jalur langsung tanpa perantara:
+  Mic    -> VoiceLive (RVC / VCClient, chunk 60 ms) -> CABLE Input / speaker
+  Kamera -> FaceLive (Deep-Live-Cam, tracking tiap 33 ms + swap) -> OBS -> TikTok
 
 Perintah:
-  .venv\Scripts\python.exe tools\kinalive_realtime.py start
-  .venv\Scripts\python.exe tools\kinalive_realtime.py status
-  .venv\Scripts\python.exe tools\kinalive_realtime.py stop [--all]
+  python tools\kinalive_realtime.py start
+  python tools\kinalive_realtime.py status
+  python tools\kinalive_realtime.py stop [--all]
 """
 from __future__ import annotations
 
@@ -43,6 +43,8 @@ STATE_FILE = ROOT / ".cache" / "realtime-state.json"
 VC_LOG = LOG_DIR / "vcclient-realtime.log"
 
 DEFAULT_SAMPLE = "tsukuyomi"
+FACE_TRACK_MS = "33"
+FACE_CAPTURE_SIZE = [640, 480]
 VOICE_CHUNK_FAST = 0.06
 VOICE_CHUNK_SAFE = 0.08
 VOICE_CROSSFADE = 0.01
@@ -202,12 +204,9 @@ def ensure_model(args) -> str:
         current = http_json("GET", "/models").get("models", [])
 
     if args.model:
-        ids = [m.get("id") for m in current]
-        if args.model in ids:
+        if args.model in [m.get("id") for m in current]:
             return select_model(args.model)
-        if args.model in [m.get("id") for m in models.get("models", [])]:
-            return select_model(args.model)
-        raise RuntimeError(f"Model '{args.model}' tidak terpasang. Terpasang: {ids}")
+        raise RuntimeError(f"Model '{args.model}' tidak terpasang. Terpasang: {[m.get('id') for m in current]}")
 
     if current:
         selected = models.get("selected")
@@ -372,7 +371,7 @@ def ensure_voice(args) -> dict:
                 raise
         status = http_json("GET", "/status")
         while status.get("state") == "loading" and time.time() - t0 < 60:
-            time.sleep(0.5)
+            time.sleep(0.25)
             status = http_json("GET", "/status")
         if status.get("state") != "running":
             raise RuntimeError(f"VoiceLive gagal mulai: state={status.get('state')} "
@@ -385,7 +384,7 @@ def ensure_voice(args) -> dict:
     latency_ms = float(engine.get("latency_sec") or 0) * 1000
     proc_ms = float(perf.get("proc_ms_p50") or 0)
     total_ms = estimate_total_ms(status)
-    log(f"[VoiceLive] SIAP - suara langsung diubah (tanpa LLM/TTS), "
+    log(f"[VoiceLive] SIAP - suara langsung diubah, "
         f"latensi total ~{total_ms:.0f} ms (proses {proc_ms:.0f} ms/chunk {chunk * 1000:.0f} ms)")
     cable = "cable input" in (out.get("name") or "").lower()
     if not cable:
@@ -421,10 +420,8 @@ def write_face_settings(args) -> None:
         "mouth_mask_size": 0.0,
         "det_size": int(args.face_det),
         "nsfw_filter": False,
+        "capture_resolution": list(FACE_CAPTURE_SIZE),
     })
-    res = state.get("capture_resolution")
-    if not (isinstance(res, (list, tuple)) and len(res) == 2 and all(isinstance(x, int) and x > 0 for x in res)):
-        state["capture_resolution"] = [640, 480]
     state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 
@@ -443,7 +440,7 @@ def ensure_face(args, state: dict) -> int | None:
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
     env["PATH"] = f"{FFMPEG_BIN};{FACE_DIR};" + env.get("PATH", "")
-    env.setdefault("KINALIVE_FACE_TRACK_MS", "50")
+    env.setdefault("KINALIVE_FACE_TRACK_MS", FACE_TRACK_MS)
     cmd = [
         str(FACE_PY), "run.py",
         "--execution-provider", "dml",
@@ -465,7 +462,7 @@ def ensure_face(args, state: dict) -> int | None:
     )
     log_handle.close()
     log(f"[FaceLive] dibuka (PID {proc.pid}) - tracking tiap {env['KINALIVE_FACE_TRACK_MS']} ms + "
-        f"filter face swap, Async swap, mirror, FPS, det {args.face_det}")
+        f"swap async, mirror, FPS, det {args.face_det}, capture {FACE_CAPTURE_SIZE[0]}x{FACE_CAPTURE_SIZE[1]}")
     log(f"  Log: {face_log}")
     if FACE_FACE.exists():
         log(f"  Wajah referensi: {FACE_FACE}")
@@ -509,7 +506,7 @@ def cmd_start(args) -> int:
     if args.open_ui and not args.no_voice:
         webbrowser.open(f"http://127.0.0.1:{VC_PORT}/")
     log()
-    log("== Live Realtime siap (TANPA LLM/TTS) ==")
+    log("== Live Realtime siap (tracking wajah + ubah suara) ==")
     log("  Suara : Mic -> VoiceLive (RVC) -> CABLE Input / speaker")
     log("  Wajah : Kamera -> FaceLive (tracking + filter) -> Live Preview -> OBS")
     if not args.no_voice:
@@ -520,7 +517,7 @@ def cmd_start(args) -> int:
         log("  Wajah : pilih wajah + kamera di FaceLive, klik 'Langsung'; cek FPS di Live Preview.")
     if not args.no_obs and state.get("obs_pid"):
         log("  OBS   : Window Capture = 'Live Preview'; Audio = CABLE Output / Desktop Audio.")
-    log("  Cek   : .venv\\Scripts\\python.exe tools\\kinalive_realtime.py status")
+    log("  Cek   : python tools\\kinalive_realtime.py status")
     log("  Stop  : Berhenti-LiveRealtime.cmd [--all]")
     return 0
 

@@ -14,6 +14,7 @@ if not exist "C:\ffmpeg\bin\ffmpeg.exe" (
 )
 set "PATH=C:\ffmpeg\bin;%~dp0facelive;%PATH%"
 set "PYTHONUTF8=1"
+if not defined KINALIVE_FACE_TRACK_MS set "KINALIVE_FACE_TRACK_MS=33"
 
 set "PY=%~dp0facelive\venv\Scripts\python.exe"
 if not exist "%PY%" (
@@ -27,6 +28,8 @@ rem  --live-resizable: jendela preview bisa diubah ukurannya
 rem  --live-mirror   : tampilan kamera seperti cermin (mode filter)
 rem  --det-size 320  : deteksi wajah lebih cepat untuk realtime
 rem  --execution-provider dml : pakai GPU via DirectML
+rem  Tracking wajah berjalan tiap 33 ms (KINALIVE_FACE_TRACK_MS), swap async,
+rem  antrean frame 1 supaya tidak menumpuk.
 echo  Wajah referensi Kina: %~dp0assets\local\face\kina_face.png
 "%PY%" run.py --execution-provider dml --lang id --live-resizable --live-mirror --det-size 320 %*
 

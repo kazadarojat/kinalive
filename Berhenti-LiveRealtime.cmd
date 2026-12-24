@@ -4,9 +4,10 @@ rem Tambahkan --all untuk menutup OBS juga.
 title Kinalive - Stop Live Realtime
 cd /d "%~dp0"
 set "PYTHONUTF8=1"
-if exist ".venv\Scripts\python.exe" (
-  ".venv\Scripts\python.exe" "tools\kinalive_realtime.py" stop %*
+where python >nul 2>&1
+if errorlevel 1 (
+  echo [X] Python tidak ditemukan di PATH.
 ) else (
-  echo [X] .venv tidak ditemukan.
+  python "tools\kinalive_realtime.py" stop %*
 )
 pause
