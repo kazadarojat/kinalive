@@ -389,9 +389,9 @@ def ensure_voice(args) -> dict:
     cable = "cable input" in (out.get("name") or "").lower()
     if not cable:
         log("  Catatan: VB-Audio Cable belum terpasang; output ke speaker.")
-        log("  Di OBS pakai Audio Output Capture (Desktop Audio / speaker) atau instal VB-Cable.")
+        log("  Untuk live di Kinalive, pasang VB-Cable agar audio bisa diambil dari CABLE Output.")
     else:
-        log("  Output ke CABLE Input; di OBS pakai Audio Input Capture: CABLE Output.")
+        log("  Output ke CABLE Input; di tab Live Kinalive pilih perangkat audio CABLE Output.")
     return {"model": model_id, "backend": wanted_backend, "mic": mic["name"],
             "out": out["name"], "cable": cable, "server_pid": server_pid,
             "chunk_sec": chunk, "engine_ms": latency_ms, "total_ms": total_ms}

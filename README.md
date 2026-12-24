@@ -1,146 +1,169 @@
-# Kinalive — Live Voice Changer & Live Face/Body Changer
+# Kinalive — All-in-One Live Voice Changer & Live Face/Body Changer
 
-Kinalive adalah proyek live realtime mandiri dengan **dua fitur inti**:
+Kinalive adalah satu aplikasi desktop untuk live realtime dengan **dua fitur inti**:
 
 1. **Live Voice Changer** — mikrofon diubah langsung dengan model RVC (VCClient/VoiceLive) tanpa perantara.
-2. **Live Face/Body Changer** — kamera diubah secara realtime dengan tracking dan filter visual (FaceLive/Deep-Live-Cam): wajah mengikuti gerakan tiap frame, tubuh tetap ter-frame rapi untuk live vertikal.
+2. **Live Face/Body Changer** — kamera diubah realtime: bentuk tubuh diubah (pinggang, lengan, paha/betis, panjang kaki) dan wajah diganti mengikuti gerakan, lalu langsung dikirim ke live.
+
+Tidak perlu OBS. Aplikasi punya pratinjau sendiri dan mengirim video + audio ke RTMP lewat FFmpeg.
 
 ```
-Mik    ─► VoiceLive (RVC, chunk 60 ms) ──────────────► CABLE Input / speaker ─► OBS
-Kamera ─► FaceLive (tracking 33 ms + swap async) ───► jendela "Live Preview" ─► OBS 1080x1920 30fps → TikTok LIVE
+Kamera ─► MediaPipe Pose + segmentasi ─► warp tubuh ─┐
+        └► MediaPipe Face + InSwapper (async DML) ───┴► pratinjau ─► FFmpeg (H.264/AAC) ─► RTMP TikTok/IG/YouTube
+Mik    ─► VoiceLive (RVC, chunk 60 ms) ─► CABLE Input / speaker ─► (opsional) audio CABLE Output ─► FFmpeg
 ```
-
-## Prasyarat di laptop ini
-
-Semua komponen lokal sudah terpasang di folder proyek (tidak masuk git):
-
-- `facelive/` — Deep-Live-Cam + `venv` + model `inswapper_128_fp16.onnx` (DirectML/GPU).
-- `voicelive/vcclient-3.0.2-windows-x86_64/` — VCClient v3.0.2 headless + UI.
-- `assets/local/face/` — foto wajah referensi, Kina: `assets/local/face/kina_face.png`.
-- `assets/local/voice/` — model suara RVC `.pth` milikmu (opsional; bila kosong launcher memakai model contoh Tsukuyomi-chan).
-- `ffmpeg` di `C:\ffmpeg\bin`, OBS Studio di `C:\Program Files\obs-studio`, Python 3 di PATH.
-- VB-Audio Virtual Cable (opsional, disarankan): installer ada di `voicelive\drivers\VBCABLE_Driver_Pack46\` — klik kanan `VBCABLE_Setup_x64.exe` → Run as administrator, lalu restart PC.
-
-Pakai wajah dan suara milik sendiri, atau yang sudah memberi izin.
 
 ## Jalankan satu klik
 
-Klik dua kali **`Mulai-LiveTikTok.cmd`**. Launcher memanggil `python tools\kinalive_realtime.py start` yang otomatis:
+Klik dua kali **`Mulai-Kinalive.cmd`**. Launcher menjalankan `tools\kinalive_app.py` memakai Python venv FaceLive (`facelive\venv\Scripts\python.exe`).
 
-1. Menyalakan server VoiceLive headless di `http://127.0.0.1:18888`.
-2. Memilih model suara terpasang, atau mengunggah `.pth` dari `assets\local\voice\`, atau mengunduh model contoh sekali saja.
-3. Mengatur suara **CPU 8 thread, chunk 60 ms, crossfade 10 ms, SOLA 10 ms** (total ±165 ms; turun otomatis ke chunk 80 ms bila CPU overrun saat start) dan rute **mik → speaker / CABLE Input**.
-4. Mengatur FaceLive: **Async swap**, mirror, color correction, FPS overlay, capture **640x480**, deteksi **320**, tracking tiap **33 ms**, antrean frame 1.
-5. Membuka FaceLive dan OBS.
+Saat pertama dibuka:
 
-Tunggu ±15–35 detik agar model FaceLive selesai dimuat, lalu di FaceLive pilih wajah (`kina_face.png`), pilih kamera, dan klik **Langsung**. Jendela **Live Preview** adalah output yang di-capture OBS.
+- Kamera **tidak** menyala otomatis. Tekan **Mulai Kamera**.
+- Model pose tubuh dimuat sekali (±1–2 detik).
+- Model wajah dimuat **di latar belakang** (±10–15 detik saat pertama kali karena InsightFace + model swap); pratinjau dan ubah bentuk tubuh sudah berjalan selama proses ini. Saat mulai ulang kamera di sesi yang sama, model sumber memakai cache dan jauh lebih cepat (<1 detik).
 
-Cek status dan latensi kapan saja:
+## Tiga tab utama
 
-```bat
-python tools\kinalive_realtime.py status
-```
+### 1. Tubuh & Wajah
 
-Berhenti:
+- **Pinggang / Lengan / Paha & betis / Panjang kaki** — slider 0–100%. Default: 30 / 15 / 12 / 5.
+- **Reset bentuk** — kembalikan semua slider ke 0.
+- **Ganti wajah realtime** — aktif/nonaktif face swap.
+- **Pilih foto...** dan **Pakai Kina** — pilih foto wajah sumber. Default `assets\local\face\kina_face.png`.
+- Status di bawah pratinjau menampilkan FPS, resolusi, status pose tubuh, waktu proses, dan status wajah.
 
-- **`Berhenti-LiveRealtime.cmd`** — menghentikan konversi suara, FaceLive, dan server VoiceLive.
-- **`Berhenti-LiveRealtime.cmd --all`** — sekaligus menutup OBS.
+Cara kerja singkat: MediaPipe Pose Landmarker (33 titik + mask segmentasi) diukur menjadi sumbu tubuh dan radius; medan perpindahan diterapkan dengan `cv2.remap` di grid 160 px. Wajah dilacak MediaPipe Face Landmarker (5 titik alignment, ±20 ms) lalu InSwapper berjalan async di DirectML, hanya memproses crop terbaru. Pelacakan wajah dan pose berjalan di CPU agar tidak berebut VRAM dengan swap GPU.
 
-### Opsi launcher
+### 2. Suara
 
-Opsi diteruskan lewat `Mulai-LiveTikTok.cmd --opsi`:
+- **Model suara** — pilih model RVC terpasang; **Segarkan** memuat daftar dari server VoiceLive; **Impor .pth...** mengunggah model baru dari `assets\local\voice\` atau lokasi lain.
+- **Backend** — CPU (disarankan, hemat GPU) atau DirectML (opsional; otomatis fallback ke CPU bila gagal).
+- **Chunk suara** — 60 ms (tercepat), 70 ms, atau 80 ms (aman).
+- **Thread CPU** — 8 default untuk laptop ini.
+- **Mulai Suara / Stop Suara** — menyalakan server VCClient headless jika belum jalan, memilih model, mengatur tuning low-latency (crossfade 10 ms, SOLA 10 ms), lalu memulai konversi. Status menampilkan latensi total, proses, rute perangkat, overrun/drop.
 
-- `--open-ui` — buka UI VoiceLive di browser untuk pitch/model/perangkat.
-- `--backend directml` — coba GPU untuk suara (otomatis kembali ke CPU bila gagal).
-- `--mic "Nama Mic"` / `--out "CABLE Input"` — pilih perangkat berdasarkan kata kunci.
-- `--import path\model.pth` — unggah model RVC tertentu.
-- `--voice-chunk 0.08` / `--voice-threads 8` / `--no-tune` — ubah tuning latensi suara.
-- `--face-det 160|320|640` — ukuran deteksi wajah.
-- `--no-obs`, `--no-face`, `--no-voice` — jalankan sebagian saja.
+Tanpa VB-Cable, hasil suara keluar ke speaker. Untuk live, pasang VB-Cable (installer di `voicelive\drivers\VBCABLE_Driver_Pack46\`; klik kanan `VBCABLE_Setup_x64.exe` → Run as administrator, restart PC). Aplikasi otomatis memilih **CABLE Input** sebagai output suara.
 
-## 2. Live Face/Body Changer (FaceLive)
+### 3. Live
 
-- **Wajah**: pilih foto referensi di **Pilih wajah** (`assets\local\face\`).
-- **Kamera**: pilih kamera (0), lalu klik **Langsung**.
-- Aktif otomatis dari launcher: **Async swap** (inferensi swap berjalan di thread terpisah, hanya memproses frame terbaru), **mirror**, **color correction**, **Show FPS**.
-- Tracking wajah (deteksi + keypoint) berjalan tiap **33 ms** (`KINALIVE_FACE_TRACK_MS`, default 33) sehingga pada kamera 30 fps posisi wajah diperbarui tiap frame. Posisi dan skala wajah diterapkan ke frame terkini; antrean capture dan hasil masing-masing hanya 1 frame agar tidak ada penumpukan delay.
-- **Jangan aktifkan Face Enhancer** (GFPGAN/GPEN) saat live — berat dan menurunkan FPS. Untuk hasil lebih tajam saat offline, enhancer boleh dipakai.
-- Di mesin ini tracking memakai **CPU 320** (deteksi ±14 ms saat idle) dan swap memakai **GPU DirectML** (±30–40 ms). Pemisahan ini menghindari error DirectML pada deteksi 160/320 sekaligus membuat swap tidak berebut GPU dengan detektor.
-- `Mulai-FaceLive.cmd` menjalankan FaceLive mandiri dengan tuning yang sama.
+- **URL RTMP** — alamat server ingest (mis. `rtmp://.../live`).
+- **Stream key** — bermode password, hanya di memori; **tidak** ditulis ke pengaturan dan tidak pernah dicetak ke log. URL yang disimpan ke pengaturan hanya skema + host.
+- **Ukuran video** — 9:16 `720x1280` (disarankan) atau `1080x1920`; rasio kamera 4:3 diubah ke kanvas vertikal dengan latar blur. Pilihan **Sesuai kamera** menjaga rasio asli.
+- **Bitrate video** — 1500–8000 kbps (default 4500; 4000–6000 cocok untuk 720p/1080p vertikal).
+- **Sertakan audio dari perangkat** — mengambil suara dari `CABLE Output (VB-Audio Virtual Cable)` lewat FFmpeg dshow. Bila VB-Cable belum terpasang, matikan opsi ini agar live tetap jalan tanpa audio.
+- **Mulai Live / Stop Live** — hanya aktif setelah kamera menyala. FFmpeg meng-encode H.264 `veryfast/zerolatency`, yuv420p, GOP 2 detik, AAC 160 kbps 48 kHz stereo.
 
-## 1. Live Voice Changer (VoiceLive)
+## Alur live TikTok / IG / YouTube (tanpa OBS)
 
-Launcher sudah mengatur VoiceLive. Untuk mengubah manual, jalankan `Mulai-VoiceLive.cmd` atau `Mulai-LiveTikTok.cmd --open-ui --no-tune`:
+1. Pasang VB-Cable untuk audio (sekali saja, lalu restart).
+2. Buka **`Mulai-Kinalive.cmd`**.
+3. Tab **Suara** → **Segarkan** → pilih model → **Mulai Suara**. Pastikan status menunjukkan rute `Mic -> CABLE Input` dan latensi total.
+4. Tab **Tubuh & Wajah** → atur slider → pilih foto wajah → **Mulai Kamera**.
+5. Tab **Live** → tempel URL RTMP dan stream key dari platform → pilih `720x1280` → pastikan perangkat audio `CABLE Output` → **Mulai Live**.
+6. Bila selesai, tekan **Stop Live**, lalu **Stop Suara**, lalu tutup aplikasi (kamera, live, konversi suara, dan server yang dinyalakan aplikasi akan dimatikan).
 
-1. **Advanced settings** → backend **CPU** (8 thread, chunk 60 ms) atau **DirectML** bila CPU sibuk.
-2. Pilih model `.pth` (RVC v2), input = **mikrofon asli**, output = **CABLE Input** (atau speaker).
-3. Nyalakan konversi.
+Aturan platform yang wajib dipatuhi:
 
-Routing audio:
+- Tandai konten sebagai **AI-generated** dan tampilkan keterangannya selama live.
+- Jangan menyamar sebagai orang lain; wajah dan suara orang lain membutuhkan izin.
+- Ikuti syarat akun, usia, dan wilayah untuk akses LIVE.
 
-- Dengan VB-Cable: VoiceLive output → **CABLE Input**; OBS **Audio Input Capture** → **CABLE Output**.
-- Tanpa VB-Cable: output otomatis ke **speaker**; di OBS pakai **Audio Output Capture / Desktop Audio**. Kecilkan speaker atau pakai headset agar tidak echo saat testing.
+## Riset proyek open source fullbody changer
 
-Kalau `status` menampilkan `overrun` atau `input_drop`, pakai `--voice-chunk 0.08` atau `--voice-chunk 0.07` untuk lebih aman.
+Sebelum membangun fitur tubuh, proyek open source berikut ditinjau. Tidak ada yang cocok menjadi aplikasi all-in-one realtime di laptop RTX 2050 4 GB tanpa OBS:
 
-## OBS Studio dan TikTok LIVE
+| Proyek | Lisensi | Pendekatan | Catatan |
+| --- | --- | --- | --- |
+| `asd841018/body_reshape` | tanpa lisensi | MediaPipe Pose + segmentasi + warp GL/NumPy, InSwapper opsional | Blueprint teknis paling dekat; tanpa lisensi, tidak disalin |
+| `18818474455/body-slimming-demo` | MIT (kode sendiri) | BodyPix/Canvas, 17 keypoint, segmentasi | Demo foto, Node 22+ |
+| `Liu888-NB/DBSCAN-Based-Portrait-and-Character-Warping` | MIT | MediaPipe pose + dlib + DBSCAN | Olah gambar/karakter offline |
+| `SysAdminDoc/FaceSlim` | MIT | MediaPipe face landmarks | Hanya wajah, bukan tubuh |
+| `ZaiqiangWu/RTV` | non-komersial | Try-on pakaian dengan ROMP/detectron2 | RTX 3060+, Linux/conda, overlay baju bukan pengganti tubuh |
+| `JianqiangRen/FlowBasedBodyReshaping` | tanpa lisensi | Riset CVPR 2022 | Offline, bukan realtime |
+| `Wan-Video/Wan2.2` (Wan2.2-Animate-14B) | Apache-2.0 | Difusi video generatif untuk animasi/penggantian tubuh | Berat, butuh VRAM kelas 12 GB+, tidak realtime di 4 GB |
+| `arraypress/swift-body-reshape`, `bebebus/live-beauty-sdk` | MIT / Android | SDK iOS/Android | Tidak cocok untuk Windows desktop |
 
-1. **Settings → Video**: Base dan Output **1080x1920**, FPS **30**.
-2. **Settings → Audio**: sample rate **48 kHz**.
-3. **Settings → Output → Streaming**: encoder H.264 (NVENC) atau x264, bitrate **4000–6000 Kbps**, keyframe 2 s, audio AAC 160 kbps. Upload internet minimal 5–10 Mbps.
-4. Sumber:
-   - **Window Capture** → jendela **`Live Preview`**, crop area video (Alt+drag) agar memenuhi layar vertikal.
-   - **Audio Input Capture** → `CABLE Output (VB-Audio Virtual Cable)` atau **Audio Output Capture / Desktop Audio**.
-5. Stream: TikTok LIVE Studio (pilih **OBS Virtual Camera** + **CABLE Output**) atau Stream key TikTok di OBS.
+Kesimpulan: jalur yang layak adalah **reshape tubuh 2D berbasis pose + segmentasi yang ditulis sendiri** (tanpa menyalin kode tanpa lisensi), dipadukan dengan pelacakan wajah MediaPipe + InSwapper, RVC, dan streaming FFmpeg dalam satu aplikasi.
 
-Aturan TikTok yang wajib:
+## Batasan yang perlu diketahui
 
-- Aktifkan label **AI-generated content** dan tampilkan badge AI di layar selama live.
-- Jangan menyamar sebagai orang lain; wajah/suara orang lain butuh izin.
-- Akun 18+, dan akses LIVE mengikuti syarat akun dan wilayah.
+- **Fullbody di sini adalah ubah bentuk 2D**, bukan penggantian tubuh generatif (difusi video). Latar, tas, atau benda dekat tubuh bisa ikut melengkung bila slider terlalu kuat. Gunakan gerakan tenang dan pastikan tubuh terlihat penuh.
+- Penggantian tubuh generatif realtime belum layak di 4 GB VRAM; model seperti Wan2.2-Animate butuh GPU besar dan berjalan offline.
+- Face swap membutuhkan foto dengan satu wajah jelas; hanya satu wajah yang dilacak. Pemuatan pertama InsightFace lambat (±10 detik) dan berjalan di latar belakang.
+- Audio live membutuhkan loopback virtual (VB-Cable). Tanpa itu, konversi suara hanya keluar ke speaker dan live harus tanpa audio.
+- Stream key tidak pernah ditulis ke disk; URL disimpan hanya skema + host.
 
-## Tips latensi laptop ini (RTX 2050 4 GB)
+## Pengaturan dan log
 
-- Tutup aplikasi GPU lain sebelum live (browser banyak tab, VTube Studio). VRAM 4 GB cepat penuh.
-- Suara di **CPU** (8 thread) dan FaceLive di **GPU DirectML** supaya tidak rebutan VRAM.
-- FaceLive: capture 640x480, deteksi 320, jangan aktifkan Face Enhancer; biarkan jendela **Live Preview** tetap terbuka.
-- Kalau CPU dipakai aplikasi lain, cek `python tools\kinalive_realtime.py status`; turunkan voice chunk ke 0.08.
-- Nilai default yang dipakai: `KINALIVE_FACE_TRACK_MS=33`, chunk suara 0.06 s, crossfade/SOLA 0.01 s, 8 thread.
-
-## Pemecahan masalah
-
-- **FaceLive error `Reshape_223` / DirectML** — model deteksi RetinaFace gagal di DirectML untuk ukuran 160/320. Patch lokal `facelive\modules\face_analyser.py` menjalankan detektor di CPU saat provider DML aktif. Jika `facelive` diinstal ulang, terapkan patch yang sama (detektor CPU, swap tetap DML).
-- **FaceLive lambat saat pertama mulai / FPS rendah** — pemuatan model pertama memang lama. Untuk FPS: tutup aplikasi GPU lain, jangan aktifkan Face Enhancer, cek log `logs\facelive-realtime.log`.
-- **FaceLive error `ValueError: numpy.dtype size changed`** — `facelive\venv\Lib\site-packages\insightface\app\__init__.py` sudah dipatch agar `mask_renderer` dilewati. Terapkan patch yang sama bila venv dibuat ulang.
-- **VoiceLive tidak menemukan model bersama** — pastikan `%APPDATA%\vcclient\shared\` berisi `hubert_base.pt` dan `rmvpe.pt`.
-- **Model suara belum ada** — taruh `.pth` di `assets\local\voice\`, pakai `--import path\model.pth`, atau biarkan launcher mengunduh contoh Tsukuyomi-chan sekali saja.
-- **`CABLE Input` tidak ada** — pasang VB-Cable (admin + restart); sementara itu suara otomatis ke speaker dan OBS memakai Desktop Audio.
-- **Suara DirectML diam di loading** — default suara memakai CPU; `--backend directml` hanya opsional dan otomatis fallback ke CPU.
-- **Log** — `logs\vcclient-realtime.log` dan `logs\facelive-realtime.log`.
+- Pengaturan aplikasi: `.cache/kinalive-app.json` (lokasi dapat diganti lewat env `KINALIVE_APP_SETTINGS`). Stream key tidak disimpan.
+- Log suara: `logs\vcclient-realtime.log`.
+- Status suara saat aplikasi tidak terbuka: `python tools\kinalive_realtime.py status` (opsional, warisan CLI).
+- Variabel lingkungan tuning: `KINALIVE_BODY_MS` (default 80), `KINALIVE_FACE_TRACK_MS` (default 66), `KINALIVE_MPEG` tidak dipakai; untuk FFmpeg gunakan `KINALIVE_FFMPEG`.
 
 ## Struktur proyek
 
 ```
 Kinalive/
-├─ Mulai-LiveTikTok.cmd        Launcher satu klik (suara + wajah + OBS)
-├─ Mulai-FaceLive.cmd          Launcher FaceLive mandiri (DirectML)
-├─ Mulai-VoiceLive.cmd         Launcher VoiceLive / UI VCClient
-├─ Berhenti-LiveRealtime.cmd   Penghenti suara + wajah + server (--all ikut OBS)
-├─ tools/kinalive_realtime.py  Orkestrator realtime + tuning latensi
-├─ tools/selfcheck.py          Cek mandiri offline (tanpa Internet)
-├─ facelive/                   Deep-Live-Cam + model + venv (lokal, tidak masuk git)
-├─ voicelive/                  VCClient v3.0.2 + driver VB-Cable (lokal, tidak masuk git)
-├─ assets/local/face/          Foto wajah referensi (lokal)
+├─ Mulai-Kinalive.cmd          Launcher utama aplikasi all-in-one (tanpa OBS)
+├─ tools/kinalive_app.py       Aplikasi PySide6: pratinjau, tab Tubuh & Wajah, Suara, Live
+├─ tools/kinalive_body.py      MediaPipe Pose + segmentasi + warp tubuh
+├─ tools/kinalive_face.py      MediaPipe Face Landmarker + InSwapper async (via FaceLive)
+├─ tools/kinalive_visual.py    Pipeline kamera -> tubuh -> wajah -> pratinjau/stream
+├─ tools/kinalive_voice.py     Layanan suara realtime (VCClient/RVC)
+├─ tools/kinalive_stream.py    Streaming FFmpeg RTMP (video + audio dshow)
+├─ tools/kinalive_realtime.py  Orkestrator suara/CLI (dipakai layanan suara)
+├─ tools/selfcheck.py          Cek mandiri offline
+├─ tests/                      20 tes unit (tubuh, wajah, stream, UI offscreen)
+├─ assets/local/models/pose/   pose_landmarker_lite.task (diunduh otomatis, lokal)
+├─ assets/local/models/face/   face_landmarker.task (diunduh otomatis, lokal)
+├─ assets/local/face/          kina_face.png (foto wajah referensi, lokal)
 ├─ assets/local/voice/         Model RVC .pth (lokal)
+├─ facelive/                   Deep-Live-Cam + venv + model swap (lokal, tidak masuk git)
+├─ voicelive/                  VCClient v3.0.2 + driver VB-Cable (lokal, tidak masuk git)
+├─ Mulai-LiveTikTok.cmd, Mulai-FaceLive.cmd, Mulai-VoiceLive.cmd, Berhenti-LiveRealtime.cmd
+│                              Launcher/CLI lama (opsional, tidak dipakai aplikasi utama)
 ├─ logs/                       Log runtime (tidak masuk git)
 ├─ LICENSE / NOTICE            Wajib dipertahankan (AGPL-3.0)
 ```
 
+Model pose/wajah diunduh sekali dari penyimpanan MediaPipe (Google) bila belum ada; tanpa Internet, salin berkas `.task` ke folder di atas.
+
+## Tes dan pemeriksaan
+
+```bat
+facelive\venv\Scripts\python.exe -m unittest discover -s tests -v
+python tools\selfcheck.py
+```
+
+- Tes unit mencakup warp pinggang/panjang kaki, parser landmark wajah, komposisi frame 9:16, perintah FFmpeg, streaming FLV lokal, dan smoke test UI offscreen (`QT_QPA_PLATFORM=offscreen` diatur otomatis oleh tes).
+- `selfcheck.py` memeriksa berkas inti, launcher, orkestrator, modul aplikasi, ketersediaan model lokal, dan kebersihan bahasa.
+
+## Performa di laptop ini (RTX 2050 4 GB, 16 thread)
+
+- Rombakan bentuk tubuh saja (kamera palsu): ±55–85 fps tergantung interval inferensi pose.
+- Gabungan tubuh + wajah setelah model siap: ±55 fps (kamera palsu); kamera asli dibatasi 30 fps.
+- Suara: latensi total ±157 ms (chunk 60 ms, proses ±42 ms) dengan model contoh pada CPU 8 thread.
+- Pemuatan pertama wajah ±12–15 detik di latar belakang; mulai ulang kamera di sesi yang sama <1 detik.
+- Tutup aplikasi GPU lain sebelum live. Suara di CPU, swap wajah di GPU DirectML, pose/wajah tracking di CPU.
+
+## Pemecahan masalah
+
+- **Kamera tidak dapat dibuka** — tutup aplikasi lain yang memakai kamera, coba nomor perangkat lain di spinbox Kamera.
+- **Wajah tidak terdeteksi / swap tidak muncul** — pastikan pencahayaan cukup, hanya satu wajah, foto sumber jelas; tunggu log "Face swap siap; tracking + swap aktif".
+- **FPS rendah** — turunkan resolusi kamera ke 640x480, naikkan `KINALIVE_BODY_MS` (mis. 100) atau `KINALIVE_FACE_TRACK_MS` (mis. 80), tutup aplikasi berat.
+- **Live gagal karena perangkat audio** — VB-Cable belum terpasang atau nama perangkat berbeda; matikan "Sertakan audio" atau sesuaikan nama perangkat.
+- **FFmpeg tidak ditemukan** — pasang di `C:\ffmpeg\bin\ffmpeg.exe` atau atur env `KINALIVE_FFMPEG`.
+- **Suara overrun/drop** — pilih chunk 80 ms atau kurangi aplikasi CPU lain; backend tetap CPU.
+- **Model wajah/pose gagal diunduh** — unduh manual dari URL MediaPipe (lihat `tools/kinalive_face.py` dan `tools/kinalive_body.py`) ke `assets\local\models\`.
+- **DirectML error saat swap** — pastikan `facelive\modules\face_analyser.py` tetap memakai detektor CPU saat DML aktif (sudah dipatch di folder lokal).
+
 ## Lisensi dan komponen pihak ketiga
 
-Kinalive adalah proyek mandiri. Kode sumber berlisensi GNU AGPL-3.0; lihat `LICENSE` dan `NOTICE`. Atribusi lisensi dari riwayat awal proyek tetap dipertahankan di `NOTICE`, tetapi Kinalive bukan bagian resmi dan tidak bergantung pada proyek lain.
+Kode sumber Kinalive berlisensi GNU AGPL-3.0; lihat `LICENSE` dan `NOTICE`. Atribusi riwayat awal dipertahankan di `NOTICE`, tetapi Kinalive bukan bagian resmi dan tidak bergantung pada proyek lain.
 
-Komponen live (lokal, tidak masuk git):
+Komponen pihak ketiga (lokal, tidak masuk git):
 
-- [Deep-Live-Cam](https://github.com/hacksider/Deep-Live-Cam) — AGPL-3.0 (lihat `facelive/LICENSE`).
-- [VCClient / voice-changer](https://github.com/w-okada/voice-changer) v3.0.2 — MIT (lihat `voicelive/vcclient-3.0.2-windows-x86_64/LICENSE.txt`). Model suara RVC mengikuti ketentuan masing-masing.
+- [Deep-Live-Cam](https://github.com/hacksider/Deep-Live-Cam) — AGPL-3.0 (`facelive/LICENSE`); model InSwapper mengikuti ketentuan masing-masing.
+- [VCClient / voice-changer](https://github.com/w-okada/voice-changer) v3.0.2 — MIT (`voicelive/.../LICENSE.txt`); model RVC mengikuti ketentuan masing-masing.
+- [MediaPipe](https://github.com/google-ai-edge/mediapipe) — Apache-2.0 (paket Python + model Pose/Face Landmarker dari penyimpanan MediaPipe).

@@ -1,0 +1,234 @@
+"""Tes jendela utama Kinalive secara offscreen (tanpa kamera/mic)."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+import kinalive_app as appmod  # noqa: E402
+
+
+class _DummyPipeline:
+    def __init__(self):
+        self.gen = 1
+        self.configs: list[dict] = []
+        self.sink = None
+        self.stopped = False
+
+    def set_config(self, **kwargs):
+        self.configs.append(dict(kwargs))
+
+    def set_frame_sink(self, sink):
+        self.sink = sink
+
+    def stop(self, timeout=6.0):
+        self.stopped = True
+        return True
+
+
+class AppTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qapp = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.settings_path = Path(self.tmp.name) / "settings.json"
+        self._old_env = os.environ.get("KINALIVE_APP_SETTINGS")
+        os.environ["KINALIVE_APP_SETTINGS"] = str(self.settings_path)
+        self.settings_path.write_text(json.dumps({
+            "stream_url": "rtmp://live.example.com/app/SUPER_SECRET_KEY",
+            "stream_size": "720x1280",
+            "stream_bitrate": 3456,
+        }), encoding="utf-8")
+
+    def tearDown(self):
+        if self._old_env is None:
+            os.environ.pop("KINALIVE_APP_SETTINGS", None)
+        else:
+            os.environ["KINALIVE_APP_SETTINGS"] = self._old_env
+        self.tmp.cleanup()
+
+    def _make_window(self):
+        w = appmod.MainWindow()
+        self.addCleanup(self._safe_close, w)
+        return w
+
+    @staticmethod
+    def _safe_close(w):
+        w._voice_touched = False
+        w.close()
+        w.deleteLater()
+        QApplication.processEvents()
+
+    def test_sanitize_stream_url(self):
+        self.assertEqual(appmod._sanitize_stream_url("rtmp://host:1935/live/SECRET"), "rtmp://host:1935")
+        self.assertEqual(appmod._sanitize_stream_url("rtmps://host/app?key=SECRET"), "rtmps://host")
+        self.assertEqual(appmod._sanitize_stream_url(""), "")
+        self.assertEqual(appmod._sanitize_stream_url("bukan url"), "")
+
+    def test_window_tabs_defaults_and_settings_privacy(self):
+        w = self._make_window()
+        self.assertEqual(w.tabs.count(), 3)
+        self.assertIn("Tubuh", w.tabs.tabText(0))
+        self.assertEqual(w.tabs.tabText(1), "Suara")
+        self.assertEqual(w.tabs.tabText(2), "Live")
+        self.assertEqual(w.waist_slider.value(), 30)
+        self.assertEqual(w.arms_slider.value(), 15)
+        self.assertEqual(w.legs_slider.value(), 12)
+        self.assertEqual(w.leg_length_slider.value(), 5)
+        # URL ber-key di disk disanitasi saat dimuat
+        self.assertEqual(w.url_edit.text(), "rtmp://live.example.com")
+        self.assertEqual(w.bitrate_spin.value(), 3456)
+        self.assertEqual(w._stream_size_key(), "720x1280")
+        self.assertTrue(w.face_path_label.text().startswith("Foto:"))
+
+        w.key_edit.setText("KEY_HANYA_DI_MEMORI")
+        w.close()
+        saved = self.settings_path.read_text(encoding="utf-8")
+        self.assertNotIn("SUPER_SECRET_KEY", saved)
+        self.assertNotIn("KEY_HANYA_DI_MEMORI", saved)
+        data = json.loads(saved)
+        self.assertNotIn("stream_key", data)
+        self.assertEqual(data["stream_url"], "rtmp://live.example.com")
+        self.assertEqual(data["stream_size"], "720x1280")
+
+    def test_slider_and_face_push_to_pipeline(self):
+        w = self._make_window()
+        dummy = _DummyPipeline()
+        w.pipeline = dummy
+        w.waist_slider.setValue(55)
+        self.assertEqual(dummy.configs[-1].get("waist"), 55)
+        w.mirror_cb.setChecked(False)
+        self.assertIs(dummy.configs[-1].get("mirror"), False)
+        w._set_face_path(str(ROOT / "assets" / "local" / "face" / "kina_face.png"))
+        self.assertTrue(dummy.configs[-1]["face_path"].endswith("kina_face.png"))
+        self.assertGreaterEqual(dummy.configs[-1]["face_gen"], 1)
+        w._reset_body()
+        self.assertEqual(dummy.configs[-1].get("waist"), 0)
+        self.assertEqual(dummy.configs[-1].get("leg_length"), 0)
+        w.pipeline = None
+
+    def test_voice_status_formatting(self):
+        w = self._make_window()
+        w._voice_touched = True
+        w._on_voice_status({
+            "server": True, "state": "running", "model": "model", "backend": "cpu",
+            "chunk_ms": 60, "proc_ms": 30, "total_ms": 163.8, "overruns": 0, "dropped_ms": 0,
+            "input_device": "Mic", "output_device": "Speakers", "last_error": None,
+        })
+        text = w.voice_status_label.text()
+        self.assertIn("Suara aktif", text)
+        self.assertIn("164 ms", text)
+        self.assertIn("VB-Cable belum terpasang", text)
+        w._on_voice_status({
+            "server": True, "state": "running", "model": "model", "backend": "cpu",
+            "chunk_ms": 60, "proc_ms": 30, "total_ms": 160, "overruns": 2, "dropped_ms": 40,
+            "input_device": "Mic", "output_device": "CABLE Input (VB-Audio)", "last_error": None,
+        })
+        text = w.voice_status_label.text()
+        self.assertNotIn("VB-Cable belum terpasang", text)
+        self.assertIn("overrun 2", text)
+        w._voice_touched = False
+
+    def test_worker_error_keeps_message_after_done(self):
+        w = self._make_window()
+        dummy = _DummyPipeline()
+        w.pipeline = dummy
+        w._on_worker_error("Kamera 0 tidak dapat dibuka.")
+        w._on_worker_done(dummy.gen)
+        self.assertIsNone(w.pipeline)
+        self.assertTrue(w.preview_label.text().find("tidak dapat dibuka") >= 0)
+        self.assertIn("tidak dapat dibuka", w.visual_status_label.text())
+        self.assertTrue(w.cam_start_btn.isEnabled())
+        self.assertFalse(w.cam_stop_btn.isEnabled())
+
+    def test_live_start_and_stop_ui_flow(self):
+        created = []
+
+        class FakeStreamer:
+            def __init__(self, url, size, fps=30, audio_device=None, bitrate_kbps=4500,
+                         log=None, on_error=None):
+                self.url = url
+                self.size = size
+                self.fps = fps
+                self.audio_device = audio_device
+                self.bitrate_kbps = bitrate_kbps
+                self.frames = []
+                self.started = False
+                self.stopped = False
+                created.append(self)
+
+            def start(self):
+                self.started = True
+
+            def offer(self, frame):
+                self.frames.append(frame)
+
+            def stop(self):
+                self.stopped = True
+
+            def status(self):
+                return {"running": self.started and not self.stopped, "frames": len(self.frames), "error": None}
+
+        w = self._make_window()
+        dummy = _DummyPipeline()
+        w.pipeline = dummy
+        w.camera_size = (640, 480)
+        w.url_edit.setText("rtmp://live.example.com/app")
+        w.key_edit.setText("KEY_RAHASIA")
+        w.audio_check.setChecked(False)
+        idx = w.size_combo.findData((720, 1280))
+        w.size_combo.setCurrentIndex(idx)
+        w.bitrate_spin.setValue(4000)
+        original = appmod.RtmpStreamer
+        appmod.RtmpStreamer = FakeStreamer
+        try:
+            w._start_live()
+            self.assertEqual(len(created), 1)
+            streamer = created[0]
+            self.assertTrue(streamer.started)
+            self.assertEqual(streamer.url, "rtmp://live.example.com/app/KEY_RAHASIA")
+            self.assertEqual(streamer.size, (720, 1280))
+            self.assertEqual(streamer.bitrate_kbps, 4000)
+            self.assertIsNotNone(dummy.sink)
+            self.assertIs(dummy.sink.__self__, streamer)
+            self.assertFalse(w.live_start_btn.isEnabled())
+            self.assertTrue(w.live_stop_btn.isEnabled())
+            self.assertIn("mengirim", w.live_status_label.text())
+            self.assertNotIn("KEY_RAHASIA", w.log_view.toPlainText())
+
+            dummy.sink(b"frame")
+            self.assertEqual(streamer.frames, [b"frame"])
+            w._stop_live()
+            self.assertIsNone(dummy.sink)
+            deadline = time.time() + 3.0
+            while time.time() < deadline:
+                QApplication.processEvents()
+                if streamer.stopped and "berhenti" in w.live_status_label.text():
+                    break
+                time.sleep(0.02)
+            QApplication.processEvents()
+            self.assertTrue(streamer.stopped)
+            self.assertIn("berhenti", w.live_status_label.text())
+            self.assertTrue(w.live_start_btn.isEnabled())
+            self.assertFalse(w.live_stop_btn.isEnabled())
+        finally:
+            appmod.RtmpStreamer = original
+            w.pipeline = None
+
+
+if __name__ == "__main__":
+    unittest.main()

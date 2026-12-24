@@ -48,9 +48,20 @@ def t_files():
         "Mulai-LiveTikTok.cmd",
         "Mulai-FaceLive.cmd",
         "Mulai-VoiceLive.cmd",
+        "Mulai-Kinalive.cmd",
         "Berhenti-LiveRealtime.cmd",
         "tools/kinalive_realtime.py",
+        "tools/kinalive_app.py",
+        "tools/kinalive_body.py",
+        "tools/kinalive_face.py",
+        "tools/kinalive_voice.py",
+        "tools/kinalive_stream.py",
+        "tools/kinalive_visual.py",
         "tools/selfcheck.py",
+        "tests/test_kinalive_body.py",
+        "tests/test_kinalive_face.py",
+        "tests/test_kinalive_stream.py",
+        "tests/test_kinalive_app.py",
     ):
         check(rel, (ROOT / rel).is_file())
 
@@ -68,7 +79,6 @@ def t_files():
         "config.example.json",
         "requirements.txt",
         ".github",
-        "Mulai-Kinalive.cmd",
         "tools/dm-aliases.json",
         "tools/dm-filter.json",
     ):
@@ -85,6 +95,43 @@ def t_launchers():
     check("Mulai-FaceLive default tracking 33 ms", 'set "KINALIVE_FACE_TRACK_MS=33"' in face)
     check("Penghenti memakai python di PATH", "python \"tools\\kinalive_realtime.py\" stop" in stop)
     check("Launcher tidak bergantung .venv", ".venv" not in live and ".venv" not in stop)
+    app_cmd = (ROOT / "Mulai-Kinalive.cmd").read_text(encoding="utf-8")
+    check("Mulai-Kinalive menjalankan aplikasi all-in-one",
+          "tools\\kinalive_app.py" in app_cmd and "facelive\\venv\\Scripts\\python.exe" in app_cmd)
+    check("Mulai-Kinalive memakai UTF-8", 'set "PYTHONUTF8=1"' in app_cmd)
+
+
+def t_app():
+    print("== Aplikasi all-in-one (tanpa OBS) ==")
+    app = (ROOT / "tools" / "kinalive_app.py").read_text(encoding="utf-8", errors="replace")
+    visual = (ROOT / "tools" / "kinalive_visual.py").read_text(encoding="utf-8", errors="replace")
+    stream = (ROOT / "tools" / "kinalive_stream.py").read_text(encoding="utf-8", errors="replace")
+    face = (ROOT / "tools" / "kinalive_face.py").read_text(encoding="utf-8", errors="replace")
+    body = (ROOT / "tools" / "kinalive_body.py").read_text(encoding="utf-8", errors="replace")
+    for label in ("Tubuh && Wajah", "Suara", "Live"):
+        check(f"tab {label.replace('&&', '&')} tersedia", label in app)
+    check("stream key tidak disimpan ke pengaturan",
+          "stream_key" not in app.split("def _save_settings")[1].split("def _stream_size_key")[0]
+          and '"key_edit"' not in app.split("def _save_settings")[1].split("def _stream_size_key")[0]
+          and "_sanitize_stream_url" in app)
+    check("key field bermode password", "setEchoMode(QLineEdit.Password)" in app)
+    check("visual tidak auto-start kamera", "self.pipeline = None" in app and "KINALIVE_APP_AUTOCLOSE_MS" in app)
+    check("pipeline default pose 80 ms", '"KINALIVE_BODY_MS", "80"' in visual)
+    check("pipeline default wajah 66 ms", '"KINALIVE_FACE_TRACK_MS", "66"' in visual)
+    check("pipeline memuat model wajah async", "Kinalive.FaceLoad" in visual and "face_loading" in visual)
+    check("streamer ffmpeg tanpa OBS + audio dshow",
+          "dshow" in stream and "libx264" in stream and "flv" in stream)
+    check("face tracker MediaPipe + cache sumber",
+          "FaceLandmarker" in face and "_SOURCE_CACHE" in face)
+    check("body reshape MediaPipe pose + warp",
+          "PoseLandmarker" in body and "cv2.remap" in body and "WARP_GRID_WIDTH = 160" in body)
+    for rel in (
+        "assets/local/models/pose/pose_landmarker_lite.task",
+        "assets/local/models/face/face_landmarker.task",
+    ):
+        path = ROOT / rel
+        if path.parent.parent.parent.is_dir():
+            check(f"model tersedia: {rel}", path.is_file() and path.stat().st_size > 1024)
 
 
 def t_realtime():
@@ -178,6 +225,7 @@ def t_language():
     files = [ROOT / "README.md", ROOT / ".gitignore", ROOT / ".gitattributes"]
     files += sorted(ROOT.glob("*.cmd"))
     files += sorted((ROOT / "tools").glob("*.py"))
+    files += sorted((ROOT / "tests").glob("*.py"))
     bad = []
     for f in files:
         text = f.read_text(encoding="utf-8", errors="replace")
@@ -198,6 +246,7 @@ def main() -> int:
     t_files()
     t_launchers()
     t_realtime()
+    t_app()
     t_local_pipeline()
     t_language()
     print(f"\nHasil: {PASS} lulus, {FAIL} gagal")
