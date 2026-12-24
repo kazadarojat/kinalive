@@ -10,6 +10,8 @@ Kinalive adalah proyek turunan (fork lokal) dari [cyber-xiaoya-live](https://git
 
 > Proyek ini tetap berlisensi **AGPL-3.0** (lihat `LICENSE`). Atribusi ke proyek asal dan ketentuan merek ada di `NOTICE`. Dokumentasi asli (bahasa Mandarin) disimpan di `README-upstream.md`.
 
+**Situs dokumentasi (GitHub Pages):** https://kazadarojat.github.io/kinalive/ — landing page + panduan statis (folder `docs/`, di-deploy otomatis oleh `.github/workflows/pages.yml`). Halaman statis ini tidak menjalankan backend; bridge, FaceLive, dan VoiceLive tetap berjalan lokal di laptop.
+
 ## Alur kerja
 
 ```
@@ -190,6 +192,8 @@ Kinalive/
 ├─ voicelive/                VCClient v3.0.2 (lokal, tidak masuk git)
 ├─ assets/local/face/        Foto wajah referensi kamu (lokal)
 ├─ assets/local/voice/       Model RVC .pth kamu (lokal)
+├─ docs/                     Situs GitHub Pages (index.html + .nojekyll)
+├─ .github/workflows/        Workflow deploy GitHub Pages
 ├─ LICENSE / NOTICE          Wajib dipertahankan (AGPL-3.0)
 └─ README-upstream.md        Dokumentasi asli proyek hulu
 ```
