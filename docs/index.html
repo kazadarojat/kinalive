@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kinalive — Host Digital &amp; Filter Live untuk Livestream</title>
-<meta name="description" content="Kinalive: proyek turunan cyber-xiaoya-live dengan persona Kina, UI Indonesia, LLM lokal gratis (Ollama), TTS Indonesia, dan pipeline live TikTok (face swap realtime + voice changer RVC + OBS).">
+<meta name="description" content="Kinalive: proyek turunan cyber-xiaoya-live dengan persona Kina, UI Indonesia, LLM lokal gratis (Ollama), TTS Indonesia, dan pipeline live TikTok realtime (suara diubah langsung tanpa LLM/TTS + face swap tracking + OBS).">
 <meta property="og:title" content="Kinalive — Host Digital &amp; Filter Live untuk Livestream">
-<meta property="og:description" content="Host digital Indonesia dengan LLM lokal gratis dan pipeline live TikTok: wajah &amp; suara diubah realtime lewat Deep-Live-Cam + VCClient + OBS.">
+<meta property="og:description" content="Host digital Indonesia dengan LLM lokal gratis dan pipeline live TikTok realtime: suara diubah langsung dari mikrofon (RVC) dan wajah ditracking + difilter lewat Deep-Live-Cam + OBS.">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/png" href="assets/icon.png">
 <style>
@@ -197,7 +197,7 @@
       <div>
         <span class="tag"><i></i>AGPL-3.0 · Proyek lokal · Bahasa Indonesia</span>
         <h1>Host digital &amp; <em>filter live</em> untuk livestream kamu</h1>
-        <p class="lead">Kinalive adalah turunan <a href="https://github.com/cyber-xiaoya/cyber-xiaoya-live" style="color:var(--muted);text-decoration:underline" target="_blank" rel="noopener">cyber-xiaoya-live</a> dengan persona <b>Kina</b>, UI Indonesia, LLM gratis lewat Ollama, suara Indonesia dari edge-tts, plus pipeline live TikTok: wajah dan suara diubah realtime lalu dikirim lewat OBS.</p>
+        <p class="lead">Kinalive adalah turunan <a href="https://github.com/cyber-xiaoya/cyber-xiaoya-live" style="color:var(--muted);text-decoration:underline" target="_blank" rel="noopener">cyber-xiaoya-live</a> dengan persona <b>Kina</b>, UI Indonesia, LLM gratis lewat Ollama, suara Indonesia dari edge-tts, plus pipeline live TikTok realtime: wajah ditracking + difilter, dan suara kamu diubah <b>langsung</b> dari mikrofon tanpa lewat LLM/TTS, lalu dikirim lewat OBS.</p>
         <div class="cta">
           <a class="btn-primary" href="https://github.com/kazadarojat/kinalive" target="_blank" rel="noopener">Buka repositori GitHub</a>
           <a class="btn-ghost" href="#live-tiktok">Panduan Live TikTok</a>
@@ -209,6 +209,7 @@
           <li>edge-tts</li>
           <li>Deep-Live-Cam · DirectML</li>
           <li>VCClient v3 · RVC</li>
+          <li>Realtime tanpa LLM/TTS</li>
           <li>OBS Studio</li>
         </ul>
       </div>
@@ -250,7 +251,7 @@
     <div class="wrap">
       <p class="eyebrow">Fitur</p>
       <h2>Satu folder, dua jalur live</h2>
-      <p class="sub">Jalur pertama menghadirkan Kina sebagai host digital berbasis LLM + TTS + avatar cloud. Jalur kedua mengubah wajah dan suara kamu sendiri secara realtime untuk konten live TikTok.</p>
+      <p class="sub">Jalur pertama menghadirkan Kina sebagai host digital berbasis LLM + TTS + avatar cloud. Jalur kedua mengubah wajah dan suara kamu sendiri secara realtime untuk konten live TikTok — suara diproses langsung dari mikrofon, tanpa LLM/TTS.</p>
       <div class="grid g3">
         <article class="card">
           <div class="ico red">K</div>
@@ -275,12 +276,12 @@
         <article class="card">
           <div class="ico red">Face</div>
           <h3>FaceLive — Deep-Live-Cam</h3>
-          <p>Face swap realtime dari 1 foto referensi, backend DirectML di GPU. Teruji dengan wajah referensi Kina.</p>
+          <p>Tracking wajah (deteksi + landmark) lalu face swap/filter dari 1 foto referensi, backend DirectML di GPU. Async swap, mirror, color correction, dan FPS overlay aktif otomatis.</p>
         </article>
         <article class="card">
           <div class="ico pur">Voice</div>
           <h3>VoiceLive — VCClient v3</h3>
-          <p>Ubah suara sendiri ke model RVC v2 (<code class="k">.pth</code>) secara realtime, latensi ±150–200 ms, model dasar HuBERT + RMVPE.</p>
+          <p>Suara kamu diubah <b>langsung</b> dari mikrofon ke model RVC v2 (<code class="k">.pth</code>) — tanpa LLM/TTS. Backend CPU default ±60–70 ms per chunk 80 ms; model contoh otomatis diunduh bila belum ada.</p>
         </article>
       </div>
     </div>
@@ -308,16 +309,16 @@
         </div>
         <div class="flow">
           <h3>Jalur B — Live TikTok</h3>
-          <p class="desc">Wajah dan suara kamu diubah realtime, lalu di-mix oleh OBS.</p>
+          <p class="desc">Wajah ditracking + difilter dan suara diubah langsung dari mikrofon, lalu di-mix oleh OBS. Tanpa LLM/TTS.</p>
           <div class="chain">
             <span class="node">Kamera</span><span class="arrow">→</span>
-            <span class="node hl">FaceLive</span><span class="arrow">→</span>
+            <span class="node hl">FaceLive · tracking + filter</span><span class="arrow">→</span>
             <span class="node">OBS</span><span class="arrow">→</span>
             <span class="node hl2">TikTok LIVE</span>
           </div>
           <div class="subchain">
-            <span class="node">Mic → VoiceLive → CABLE Input → OBS (CABLE Output)</span>
-            <span class="node">OBS 1080×1920 · 30 fps · 4–6 Mbps</span>
+            <span class="node">Mic → VoiceLive (RVC, langsung) → CABLE Input / speaker → OBS</span>
+            <span class="node">Live Preview → OBS 1080×1920 · 30 fps · 4–6 Mbps</span>
           </div>
         </div>
       </div>
@@ -328,14 +329,14 @@
     <div class="wrap">
       <p class="eyebrow">Panduan</p>
       <h2>Live TikTok: wajah + suara realtime</h2>
-      <p class="sub">Pipeline “filter Douyin” khusus TikTok. Semua komponen ada di folder Kinalive dan tidak masuk git.</p>
+      <p class="sub">Pipeline “filter Douyin” khusus TikTok. Suara diubah langsung dari mikrofon (tanpa LLM/TTS), wajah ditracking lalu difilter per frame. Semua komponen ada di folder Kinalive dan tidak masuk git.</p>
       <ol class="steps">
-        <li><b>Siapkan bahan</b><span>Foto wajah JPG/PNG jelas menghadap depan di <code>assets\local\face\</code> (referensi Kina: <code>kina_face.png</code>). Model RVC v2 <code>.pth</code> di <code>assets\local\voice\</code>, atau upload lewat VoiceLive. Pakai wajah/suara milik sendiri atau yang berizin.</span></li>
-        <li><b>Pasang VB-Audio Virtual Cable</b><span>Jalankan <code>voicelive\drivers\VBCABLE_Driver_Pack46\VBCABLE_Setup_x64.exe</code> sebagai administrator, lalu restart PC. Setelah itu VoiceLive output ke <b>CABLE Input</b> dan OBS mengambil dari <b>CABLE Output</b>.</span></li>
-        <li><b>Jalankan <code>Mulai-LiveTikTok.cmd</code></b><span>Launcher ini membuka FaceLive, VoiceLive, dan OBS Studio sekaligus.</span></li>
-        <li><b>FaceLive</b><span>Select a face → pilih foto referensi; Select a target → kamera (0); klik <b>Live</b>. Biarkan jendela preview terbuka. Opsional: Map faces, Face Fader, Mouth Mask, Forehead.</span></li>
-        <li><b>VoiceLive</b><span>Advanced settings → backend <b>DirectML</b> (atau CPU bila VRAM penuh); upload model <code>.pth</code>; input = mikrofon asli; output = <b>CABLE Input</b>; nyalakan convert.</span></li>
-        <li><b>OBS Studio</b><span>Video 1080×1920, FPS 30; Audio 48 kHz; Output streaming H.264/NVENC 4000–6000 Kbps, keyframe 2 s, AAC 160 kbps. Sumber: Window Capture jendela FaceLive (crop Alt+drag) + Audio Input Capture <b>CABLE Output</b>.</span></li>
+        <li><b>Siapkan bahan</b><span>Foto wajah JPG/PNG jelas menghadap depan di <code>assets\local\face\</code> (referensi Kina: <code>kina_face.png</code>). Model RVC v2 <code>.pth</code> di <code>assets\local\voice\</code>; kalau belum ada, launcher otomatis mengunduh model contoh <b>つくよみちゃん</b> (±55 MB, sekali saja — punya ketentuan penggunaan sendiri; untuk komersial pakai model milikmu/berizin). Pakai wajah/suara milik sendiri atau yang berizin.</span></li>
+        <li><b>Jalankan <code>Mulai-LiveTikTok.cmd</code> (satu klik)</b><span>Orkestrator <code>tools\kinalive_realtime.py start</code> menyalakan server VoiceLive di <code>127.0.0.1:18888</code>, memilih/mengunduh model suara, mengatur backend suara <b>CPU</b> (hemat VRAM untuk FaceLive), merutekan <b>mik → CABLE Input / speaker</b> langsung, lalu menyalakan konversi suara + membuka FaceLive (DirectML) dan OBS. Opsi: <code>--open-ui</code>, <code>--backend directml</code>, <code>--mic</code>, <code>--out</code>, <code>--import path\model.pth</code>, <code>--no-obs</code>, <code>--no-face</code>. Cek status: <code>.venv\Scripts\python.exe tools\kinalive_realtime.py status</code>. Berhenti: <code>Berhenti-LiveRealtime.cmd</code> (<code>--all</code> ikut menutup OBS).</span></li>
+        <li><b>FaceLive — tracking + filter</b><span>Pilih wajah (foto referensi), pilih kamera (0), lalu klik <b>Langsung</b> → jendela <b>Live Preview</b> muncul (biarkan terbuka). Aktif otomatis: tracking tiap ±80 ms, <b>Async swap</b>, mirror, color correction, Show FPS, deteksi 320, capture 640×480. Tunggu ±30 detik saat pertama mulai. Jangan aktifkan Face Enhancer saat live.</span></li>
+        <li><b>VoiceLive</b><span>Sudah diatur launcher: model RVC aktif, input = mikrofon, output = <b>CABLE Input</b> atau speaker, tombol convert menyala. Ingin ubah pitch/model/device? Jalankan dengan <code>--open-ui</code> lalu buka UI <code>http://127.0.0.1:18888</code>.</span></li>
+        <li><b>VB-Audio Virtual Cable (opsional, disarankan)</b><span>Pasang <code>voicelive\drivers\VBCABLE_Driver_Pack46\VBCABLE_Setup_x64.exe</code> sebagai administrator lalu restart PC agar rute <b>CABLE Input → CABLE Output</b> bersih. Tanpa itu, suara otomatis ke speaker dan OBS memakai Desktop Audio.</span></li>
+        <li><b>OBS Studio</b><span>Video 1080×1920, FPS 30; Audio 48 kHz; Output streaming H.264/NVENC 4000–6000 Kbps, keyframe 2 s, AAC 160 kbps. Sumber: Window Capture jendela <b>Live Preview</b> (crop Alt+drag) + Audio Input Capture <b>CABLE Output</b> (atau Desktop Audio).</span></li>
         <li><b>Stream ke TikTok</b><span>Punya stream key → Settings → Stream → Custom (server URL + key TikTok), Start Streaming. Alternatif: TikTok LIVE Studio dengan kamera OBS Virtual Camera dan mic CABLE Output.</span></li>
       </ol>
       <div class="callout" style="margin-top:24px">
@@ -371,6 +372,9 @@
           <div class="callout blue" style="margin-top:16px">
             <strong>Kenapa aplikasi penuh tidak jalan di GitHub Pages?</strong> GitHub Pages hanya menyajikan file statis. Bridge FastAPI, FaceLive, VoiceLive, Ollama, kamera, audio device, dan GPU harus berjalan lokal di laptop. Situs ini adalah landing page + panduan; kode dan launcher-nya diambil dari repositori GitHub.
           </div>
+          <div class="callout" style="margin-top:12px">
+            <strong>Suara langsung tanpa LLM/TTS?</strong> Ya. Di jalur Live Realtime, mikrofon langsung diubah model RVC (VoiceLive) lalu dikirim ke OBS — tidak ada LLM, TTS, atau avatar cloud. LLM + TTS + Vidu hanya dipakai di jalur Host AI Kina (<code>/stage</code>).
+          </div>
         </div>
       </div>
     </div>
@@ -387,13 +391,14 @@ Kinalive/
 ├─ Mulai-Kinalive.cmd      <span class="c"># bridge + /stage</span>
 ├─ Mulai-FaceLive.cmd      <span class="c"># face swap DirectML</span>
 ├─ Mulai-VoiceLive.cmd     <span class="c"># voice changer</span>
-├─ Mulai-LiveTikTok.cmd    <span class="c"># semua + OBS</span>
+├─ Mulai-LiveTikTok.cmd    <span class="c"># realtime satu klik (voice + face + OBS)</span>
+├─ Berhenti-LiveRealtime.cmd <span class="c"># stop voice/face/server (--all + OBS)</span>
 ├─ config.example.json
 ├─ personas/kina.json
 ├─ voices/{kina,kina_ceria,ardi}/
 ├─ stage/index.html        <span class="c"># UI Indonesia</span>
 ├─ src/                    <span class="c"># FastAPI, LLM, TTS, engine</span>
-├─ tools/                  <span class="c"># selfcheck, dm-aliases</span>
+├─ tools/                  <span class="c"># kinalive_realtime.py, selfcheck, dm-aliases</span>
 ├─ docs/                   <span class="c"># situs GitHub Pages ini</span>
 ├─ LICENSE · NOTICE        <span class="c"># AGPL-3.0</span>
 └─ README.md · README-upstream.md</pre>

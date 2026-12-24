@@ -40,6 +40,7 @@ Browser (/stage)  →  Bridge lokal (:8795)  →  Vidu cloud (render avatar + li
 | ffmpeg | ditemukan otomatis di `C:\ffmpeg\bin\ffmpeg.exe` (tanpa perlu masuk PATH) |
 | FaceLive | `facelive/` — Deep-Live-Cam (face swap realtime dari 1 foto, backend DirectML) |
 | VoiceLive | `voicelive/` — VCClient v3 (ubah suara sendiri ke model RVC v2, realtime) |
+| Live realtime | `tools/kinalive_realtime.py` — satu klik: suara diubah **langsung** (mik → RVC → CABLE/speaker, tanpa LLM/TTS) + FaceLive tracking/filter (Async swap, mirror, FPS) + OBS |
 
 ## Prasyarat di laptop ini
 
@@ -90,46 +91,71 @@ Kalau ingin jawaban lebih pintar dan tidak mau menarik model besar:
 
 ## Mode Live TikTok (wajah + suara realtime)
 
-Pipeline "filter Douyin" khusus TikTok, semuanya di folder ini:
+Pipeline "filter Douyin" khusus TikTok, semuanya di folder ini. **Tidak memakai LLM maupun TTS** — suara kamu diubah langsung dari mikrofon, wajah ditracking lalu difilter (face swap) per frame:
 
 ```
-Kamera + Mic  →  FaceLive (wajah diganti, 1 foto)   ──video──┐
-                 VoiceLive (suara diubah, model RVC) ─audio──┤→ OBS 1080x1920 30fps → TikTok LIVE
+Mik  ─► VoiceLive (RVC / VCClient)  ──langsung──►  CABLE Input / speaker ─► OBS
+Kamera ─► FaceLive (tracking + face swap/filter) ─► jendela "Live Preview" ─► OBS 1080x1920 30fps → TikTok LIVE
 ```
+
+Bandingkan dengan jalur **Host AI Kina** (`/stage`): jalur itu memang memakai LLM + TTS + avatar cloud Vidu. Kalau kamu ingin live dengan wajah & suara kamu sendiri yang diubah realtime, pakai jalur Live Realtime ini.
+
+> Mau lihat langsung cara kerjanya lewat situs? Buka https://kazadarojat.github.io/kinalive/#live-tiktok
 
 ### 1. Siapkan bahan (lokal, tidak masuk git)
 
 - **Wajah**: 1 foto JPG/PNG jelas, menghadap depan → taruh di `assets\local\face\`. Wajah referensi Kina yang sudah disiapkan: `assets\local\face\kina_face.png`.
-- **Suara**: model RVC v2 (`.pth`, opsional `.index`) → taruh di `assets\local\voice\`, atau upload lewat tombol **Upload model** di VoiceLive. Belum punya model? Latih dari rekaman suara sendiri 10–30 menit (RVC v2, bisa di GPU 4 GB), atau pakai **Get samples** bawaan VoiceLive.
+- **Suara**: model RVC v2 (`.pth`, opsional `.index`) → taruh di `assets\local\voice\`, atau upload lewat tombol **Upload model** di VoiceLive. Belum punya model? Launcher realtime otomatis mengunduh model contoh **つくよみちゃん** (55 MB, sekali saja). Model contoh punya ketentuan penggunaan sendiri — untuk live komersial, pakai model milikmu atau yang sudah berizin.
 - Pakai wajah dan suara milik sendiri (atau yang sudah memberi izin).
 
-### 2. Jalankan
+### 2. Jalankan (satu klik, realtime otomatis)
 
-- Klik dua kali **`Mulai-LiveTikTok.cmd`** → membuka FaceLive, VoiceLive, dan OBS sekaligus.
-- Atau satu per satu: `Mulai-FaceLive.cmd`, `Mulai-VoiceLive.cmd`.
-- Pertama kali VoiceLive jalan, ia mengunduh model bersama HuBERT + RMVPE (±360 MB) ke `%APPDATA%\vcclient`. Exe VCClient belum ditandatangani, jadi jika SmartScreen muncul pilih **More info → Run anyway**.
+Klik dua kali **`Mulai-LiveTikTok.cmd`**. Launcher memanggil `tools\kinalive_realtime.py start` yang otomatis:
 
-### 3. FaceLive (Deep-Live-Cam)
+1. menyalakan server VoiceLive headless di `http://127.0.0.1:18888`;
+2. memilih/mengunduh model suara (atau mengunggah `.pth` dari `assets\local\voice\`);
+3. mengatur backend suara **CPU** (default; aman untuk RTX 2050 4 GB karena tidak rebutan VRAM dengan FaceLive DirectML) dan rute **mik → speaker / CABLE Input** langsung tanpa TTS/LLM;
+4. menyalakan konversi suara lalu membuka **FaceLive** (tracking + filter, Async swap, mirror, FPS overlay, deteksi 320) dan **OBS**.
 
-1. **Select a face** → pilih foto referensi dari `assets\local\face\`.
-2. **Select a target** → pilih kamera (0).
-3. Opsional: **Map faces** (kalau ada lebih dari satu orang di kamera), **Face Fader**, **Mouth Mask**, **Forehead**.
-4. Centang/klik **Live** → jendela preview realtime muncul. Biarkan jendela ini terbuka (OBS akan capture jendela ini).
-5. Di **Live Settings** bisa atur resolusi capture (480p/720p) dan **Show FPS**.
+Tunggu ±30 detik agar jendela FaceLive siap (pemuatan model pertama). Cek status kapan saja:
 
-Catatan: UI FaceLive sudah berbahasa Indonesia (`--lang id`), backend GPU memakai **DirectML** (`--execution-provider dml`) karena CUDA + PyTorch cu132 terlalu besar untuk koneksi di laptop ini.
+```bash
+.venv\Scripts\python.exe tools\kinalive_realtime.py status
+```
 
-### 4. VoiceLive (VCClient v3)
+Opsi berguna (bisa diteruskan lewat `Mulai-LiveTikTok.cmd --opsi`):
 
-1. **Advanced settings** → backend: **DirectML** (atau **CPU** kalau VRAM penuh).
-2. Upload model `.pth` (RVC v2), pilih input device = **mikrofon asli**, output device = **CABLE Input (VB-Audio Virtual Cable)**.
-3. Nyalakan tombol start/convert. Latensi sekitar 150–200 ms.
+- `--open-ui` — buka UI VoiceLive di browser untuk atur pitch/model/device;
+- `--backend directml` — coba GPU untuk voice (fallback otomatis ke CPU bila gagal);
+- `--mic "Nama Mic"` / `--out "CABLE Input"` — pilih perangkat berdasarkan kata kunci;
+- `--import path\model.pth` — unggah model RVC tertentu;
+- `--no-obs`, `--no-face`, `--no-voice` — jalankan sebagian saja.
 
-Routing audio: pasang dulu **VB-Audio Virtual Cable** — paketnya sudah diunduh di `voicelive\drivers\VBCABLE_Driver_Pack46\`; klik kanan **`VBCABLE_Setup_x64.exe` → Run as administrator**, lalu restart PC. Setelah itu:
+Untuk berhenti: **`Berhenti-LiveRealtime.cmd`** (tambahkan `--all` untuk menutup OBS juga).
+
+### 3. FaceLive — tracking + filter wajah
+
+1. **Pilih wajah** → pilih foto referensi dari `assets\local\face\`.
+2. **Pilih kamera** (0).
+3. Opsional: **Petakan wajah** (multi-orang), **Mouth Mask**, **Forehead**.
+4. Klik **Langsung** → jendela **`Live Preview`** muncul. Ini output realtime-nya; biarkan terbuka (OBS akan capture jendela ini).
+5. Sudah aktif otomatis dari launcher: **Async swap** (swap di latar agar preview mulus), **mirror**, **color correction** (warna wajah menyatu), **Show FPS**, capture 640×480, deteksi `--det-size 320`. Tracking wajah (deteksi + landmark) berjalan tiap ±80 ms dan posisi wajah mengikuti tiap frame.
+
+Catatan performa: **jangan aktifkan Face Enhancer** (GFPGAN/GPEN) saat live. Kalau kamera mendukung, naikkan resolusi capture di **Live Settings** ke 720p (FPS bisa turun). Untuk wajah lebih tajam saat offline, enhancer boleh dipakai.
+
+### 4. VoiceLive (opsional / manual)
+
+Launcher realtime sudah mengatur VoiceLive. Kalau ingin mengubah manual, buka UI-nya (`--open-ui`) atau klik `Mulai-VoiceLive.cmd`:
+
+1. **Advanced settings** → backend: **CPU** (default realtime, ±60 ms per chunk 80 ms) atau **DirectML** bila CPU sibuk.
+2. Pilih model `.pth` (RVC v2), input = **mikrofon asli**, output = **CABLE Input (VB-Audio Virtual Cable)** (atau speaker).
+3. Nyalakan tombol convert. Latensi engine ±60–200 ms.
+
+Routing audio: pasang **VB-Audio Virtual Cable** — paketnya ada di `voicelive\drivers\VBCABLE_Driver_Pack46\`; klik kanan **`VBCABLE_Setup_x64.exe` → Run as administrator**, lalu restart PC. Setelah itu:
 - VoiceLive output → `CABLE Input`
-- OBS **Audio Input Capture** (atau Desktop Audio) → `CABLE Output`
+- OBS **Audio Input Capture** → `CABLE Output`
 
-Kalau belum mau pasang virtual cable: VoiceLive output ke speaker (`Default`), dan OBS **Audio Output Capture** dari speaker tersebut.
+Kalau belum mau pasang virtual cable: biarkan output ke **speaker** (default otomatis), lalu di OBS pakai **Audio Output Capture / Desktop Audio** dari speaker tersebut. Terdengar echo? Kecilkan volume speaker atau pakai headset saat testing.
 
 ### 5. OBS Studio (sudah terpasang: `C:\Program Files\obs-studio`)
 
@@ -137,8 +163,8 @@ Kalau belum mau pasang virtual cable: VoiceLive output ke speaker (`Default`), d
 2. **Settings → Audio**: Sample rate 48 kHz.
 3. **Settings → Output → Streaming**: encoder H.264 (NVENC) atau x264, bitrate **4000–6000 Kbps**, keyframe interval 2 s, audio AAC 160 kbps. Pastikan upload internet ≥ 5–10 Mbps.
 4. Sumber:
-   - **Window Capture** → jendela `Kinalive - FaceLive`, lalu crop area videonya (Alt+drag) supaya penuh layar vertikal. Bisa juga tambah `Start Virtual Camera` di OBS bila perlu virtual cam.
-   - **Audio Input Capture** → `CABLE Output (VB-Audio Virtual Cable)`.
+   - **Window Capture** → jendela `Live Preview` (output wajah realtime; panel kontrolnya berjudul `Deep-Live-Cam 2.2 GitHub Edition`), lalu crop area videonya (Alt+drag) supaya penuh layar vertikal. Bisa juga tambah `Start Virtual Camera` di OBS bila perlu virtual cam.
+   - **Audio Input Capture** → `CABLE Output (VB-Audio Virtual Cable)`; kalau belum pasang virtual cable, pakai **Audio Output Capture / Desktop Audio** dari speaker.
 5. Stream ke TikTok (pilih salah satu):
    - **TikTok LIVE Studio (desktop)** — paling lolos syarat: di LIVE Studio pilih kamera **OBS Virtual Camera** dan mikrofon **CABLE Output**.
    - **Stream key di OBS** — jika akun dapat stream key dari TikTok (Settings → Stream → Custom: server URL + stream key TikTok), langsung **Start Streaming** dari OBS.
@@ -152,8 +178,8 @@ Kalau belum mau pasang virtual cable: VoiceLive output ke speaker (`Default`), d
 ### 7. Tips laptop ini (RTX 2050 4 GB)
 
 - Tutup aplikasi GPU lain sebelum live (Brave banyak tab, VTube Studio) — VRAM 4 GB cepat penuh.
-- Di FaceLive: **jangan aktifkan Face Enhancer** (GFPGAN/GPEN) saat live; pilih resolusi capture 480p/720p; opsional `--det-size 320` untuk lebih cepat.
-- Urutan beban GPU: FaceLive DirectML + VoiceLive DirectML bisa berebut VRAM; kalau FPS turun, set VoiceLive ke backend **CPU**.
+- Jalur realtime otomatis membagi beban: **suara di CPU** (latensi engine ±63 ms per chunk 80 ms) dan **FaceLive di GPU DirectML** — tidak rebutan VRAM.
+- Di FaceLive: **jangan aktifkan Face Enhancer** (GFPGAN/GPEN) saat live; pilih resolusi capture 480p/720p; deteksi `--det-size 320` untuk lebih cepat.
 - Untuk hasil wajah lebih tajam saat offline (bukan live), Face Enhancer boleh dipakai.
 
 ## Pemecahan masalah
@@ -165,9 +191,13 @@ Kalau belum mau pasang virtual cable: VoiceLive output ke speaker (`Default`), d
   ```bash
   .venv\Scripts\python.exe -m src.main --no-browser
   ```
-- **FaceLive lambat saat pertama mulai / FPS rendah** — pemuatan model pertama ±15 detik (normal). Untuk FPS: tutup aplikasi GPU lain, jangan aktifkan Face Enhancer saat live, turunkan resolusi capture di Live Settings.
+- **FaceLive lambat saat pertama mulai (±15–35 detik) / FPS rendah** — pemuatan model pertama memang lama (normal). Untuk FPS: tutup aplikasi GPU lain, jangan aktifkan Face Enhancer saat live, turunkan resolusi capture di Live Settings. Cek log `logs\facelive-realtime.log`.
 - **FaceLive error `ValueError: numpy.dtype size changed`** — wheel insightface prebuilt memuat cython face3d yang hanya cocok numpy 1.x; `facelive\venv\Lib\site-packages\insightface\app\__init__.py` sudah dipatch agar `mask_renderer` dilewati. Jika venv dibuat ulang, terapkan patch yang sama (atau install numpy 1.x tidak disarankan karena Deep-Live-Cam butuh numpy 2.x).
 - **VoiceLive tidak menemukan model bersama** — cek `%APPDATA%\vcclient\shared\` harus ada `hubert_base.pt` dan `rmvpe.pt`.
+- **Jalur live realtime (suara langsung, tanpa LLM/TTS)** — cek dengan `.venv\Scripts\python.exe tools\kinalive_realtime.py status`; log di `logs\vcclient-realtime.log` dan `logs\facelive-realtime.log`; hentikan lewat `Berhenti-LiveRealtime.cmd` (`--all` ikut menutup OBS).
+- **VoiceLive DirectML diam di "loading"** — default suara memakai **CPU** (sudah realtime ±60–70 ms). `--backend directml` hanya opsi; bila gagal, orkestrator kembali ke CPU otomatis.
+- **Model suara belum ada** — orkestrator mengunduh contoh つくよみちゃん sekali saja; untuk model sendiri, taruh `.pth` di `assets\local\voice\` atau jalankan `Mulai-LiveTikTok.cmd --import path\model.pth`.
+- **`CABLE Input` tidak ditemukan** — pasang VB-Audio Virtual Cable (admin + restart); sementara itu output suara otomatis ke speaker dan OBS pakai Desktop Audio.
 - **Kesehatan sistem** — jalankan:
   ```bash
   set PYTHONUTF8=1 && .venv\Scripts\python.exe tools\selfcheck.py
@@ -180,14 +210,15 @@ Kinalive/
 ├─ Mulai-Kinalive.cmd        Launcher bridge (avatar Vidu + Kina)
 ├─ Mulai-FaceLive.cmd        Launcher face swap realtime (DirectML)
 ├─ Mulai-VoiceLive.cmd       Launcher voice changer (VCClient v3)
-├─ Mulai-LiveTikTok.cmd      Launcher semua sekaligus + OBS
+├─ Mulai-LiveTikTok.cmd      Launcher realtime satu klik (voice + face + OBS)
+├─ Berhenti-LiveRealtime.cmd Penghenti voice/face/server (--all ikut OBS)
 ├─ config.json               Konfigurasi lokal (tidak masuk git)
 ├─ key.txt                   Key LLM (tidak masuk git)
 ├─ personas/kina.json        Persona Kina
 ├─ voices/{kina,kina_ceria,ardi}/edge.json
 ├─ stage/index.html          Halaman panggung (UI Indonesia)
 ├─ src/                      Bridge FastAPI, LLM, TTS, engine
-├─ tools/                    dm-aliases, selfcheck, dll
+├─ tools/                    dm-aliases, selfcheck, kinalive_realtime.py, dll
 ├─ facelive/                 Deep-Live-Cam + venv + models (lokal, tidak masuk git)
 ├─ voicelive/                VCClient v3.0.2 (lokal, tidak masuk git)
 ├─ assets/local/face/        Foto wajah referensi kamu (lokal)

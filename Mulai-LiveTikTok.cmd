@@ -1,31 +1,40 @@
 @echo off
 rem ============================================================
-rem  Kinalive - Satu klik untuk semua:
-rem    1. FaceLive  (wajah realtime)  -> video lewat OBS
-rem    2. VoiceLive (suara realtime)  -> audio lewat VB-Audio Cable
-rem    3. OBS Studio                  -> capture + stream ke TikTok LIVE
+rem  Kinalive - Live Realtime (satu klik)
+rem    1. VoiceLive (VCClient headless) : mik -> suara diubah LANGSUNG
+rem       (RVC) -> CABLE Input / speaker. TANPA LLM, TANPA TTS.
+rem    2. FaceLive  (Deep-Live-Cam)     : kamera -> tracking wajah +
+rem       filter face swap realtime (Async swap, mirror, FPS).
+rem    3. OBS Studio                    : capture + stream ke TikTok LIVE.
+rem  Opsi tambahan diteruskan ke tools\kinalive_realtime.py, mis.:
+rem    --no-obs   --no-face   --open-ui   --backend directml
+rem    --mic "Nama Mic"   --out "CABLE Input"
 rem ============================================================
-title Kinalive - Live TikTok
+title Kinalive - Live Realtime
 cd /d "%~dp0"
 
-start "Kinalive - FaceLive" cmd /c "%~dp0Mulai-FaceLive.cmd"
-timeout /t 2 /nobreak >nul
-start "Kinalive - VoiceLive" cmd /c "%~dp0Mulai-VoiceLive.cmd"
-timeout /t 2 /nobreak >nul
+if not exist ".venv\Scripts\python.exe" (
+  echo [X] .venv belum ada. Siapkan dulu environment Python Kinalive.
+  pause
+  exit /b 1
+)
+set "PYTHONUTF8=1"
 
-set "OBS=C:\Program Files\obs-studio\bin\64bit\obs64.exe"
-if exist "%OBS%" (
-  start "" /d "C:\Program Files\obs-studio\bin\64bit" "%OBS%"
-) else (
-  echo [!] OBS tidak ditemukan di "%OBS%". Buka OBS manual.
+".venv\Scripts\python.exe" "tools\kinalive_realtime.py" start %*
+if errorlevel 1 (
+  echo.
+  echo [!] Ada komponen yang gagal disiapkan. Baca pesan di atas.
+  echo     Log: logs\vcclient-realtime.log dan logs\facelive-realtime.log
+  pause
+  exit /b 1
 )
 
 echo.
-echo  Siap. Urutan pemakaian singkat:
-echo    1. FaceLive : pilih gambar wajah referensi + kamera, klik "Live".
-echo    2. VoiceLive: pilih model suara (.pth), set input/output device, nyalakan.
-echo    3. OBS      : sumber = Window Capture jendela FaceLive + Audio Capture
-echo                  dari VB-Audio Cable. Settings TikTok 1080x1920 30fps.
-echo    Selengkapnya: README.md bagian "Live TikTok".
+echo  Ringkasan:
+echo    Suara : mik -^> VoiceLive (RVC) -^> CABLE Input / speaker  [tanpa LLM/TTS]
+echo    Wajah : FaceLive - pilih wajah + kamera, klik "Langsung"
+echo    OBS   : Window Capture jendela "Live Preview"; Audio = CABLE Output
+echo            (atau Desktop Audio bila belum pasang VB-Cable).
+echo    Stop  : jalankan Berhenti-LiveRealtime.cmd
 echo.
 pause

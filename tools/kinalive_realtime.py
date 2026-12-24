@@ -1,0 +1,534 @@
+r"""Kinalive - Live Realtime (voice changer langsung + face tracking/filter).
+
+Jalur ini TIDAK memakai LLM maupun TTS:
+  Mic  -> VoiceLive (RVC / VCClient, langsung)  -> CABLE Input / speaker
+  Kamera -> FaceLive (Deep-Live-Cam, tracking + face swap/filter) -> OBS -> TikTok
+
+Perintah:
+  .venv\Scripts\python.exe tools\kinalive_realtime.py start
+  .venv\Scripts\python.exe tools\kinalive_realtime.py status
+  .venv\Scripts\python.exe tools\kinalive_realtime.py stop [--all]
+"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import webbrowser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+VC_DIR = ROOT / "voicelive" / "vcclient-3.0.2-windows-x86_64"
+VC_SERVER = VC_DIR / "vcclient-server.exe"
+VC_PORT = 18888
+VC_BASE = f"http://127.0.0.1:{VC_PORT}/api/v1"
+
+FACE_DIR = ROOT / "facelive"
+FACE_PY = FACE_DIR / "venv" / "Scripts" / "python.exe"
+FACE_RUN = FACE_DIR / "run.py"
+FACE_FACE = ROOT / "assets" / "local" / "face" / "kina_face.png"
+
+OBS_EXE = Path(r"C:\Program Files\obs-studio\bin\64bit\obs64.exe")
+FFMPEG_BIN = Path(r"C:\ffmpeg\bin")
+
+LOG_DIR = ROOT / "logs"
+STATE_FILE = ROOT / ".cache" / "realtime-state.json"
+VC_LOG = LOG_DIR / "vcclient-realtime.log"
+
+DEFAULT_SAMPLE = "tsukuyomi"
+CREATE_NO_WINDOW = 0x08000000
+CREATE_NEW_PROCESS_GROUP = 0x00000200
+CREATE_NEW_CONSOLE = 0x00000010
+
+
+def log(msg: str = "") -> None:
+    print(msg, flush=True)
+
+
+def http_json(method: str, path: str, body=None, timeout: float = 30.0, raw: bytes | None = None):
+    url = VC_BASE + path
+    headers = {"Accept": "application/json"}
+    data = raw
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            text = resp.read().decode("utf-8", errors="replace")
+            try:
+                return json.loads(text) if text else {}
+            except json.JSONDecodeError:
+                return {"_text": text}
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        try:
+            err = json.loads(detail).get("error") or {}
+            msg = err.get("message") or detail
+        except Exception:
+            msg = detail
+        raise RuntimeError(f"HTTP {exc.code} {method} {path}: {msg}") from exc
+
+
+def server_up() -> bool:
+    try:
+        info = http_json("GET", "/info", timeout=1.5)
+        return info.get("api") == "v1"
+    except Exception:
+        return False
+
+
+def load_state() -> dict:
+    try:
+        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def save_state(state: dict) -> None:
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+def pid_alive(pid: int | None) -> bool:
+    if not pid:
+        return False
+    if os.name == "nt":
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if not ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def ensure_server() -> int | None:
+    """Start vcclient-server headless (detached) if it isn't running. Returns new PID or None."""
+    if server_up():
+        log(f"[VoiceLive] server sudah jalan di http://127.0.0.1:{VC_PORT}")
+        return None
+    if not VC_SERVER.exists():
+        raise RuntimeError(f"vcclient-server.exe tidak ditemukan: {VC_SERVER}")
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log_handle = open(VC_LOG, "ab")
+    cmd = [str(VC_SERVER), "--port", str(VC_PORT), "--no-log-file"]
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(VC_DIR),
+        stdin=subprocess.DEVNULL,
+        stdout=log_handle,
+        stderr=subprocess.STDOUT,
+        creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
+    )
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        if server_up():
+            log(f"[VoiceLive] server siap di http://127.0.0.1:{VC_PORT}")
+            return proc.pid
+        time.sleep(0.4)
+    raise RuntimeError(f"Server VCClient tidak merespons di port {VC_PORT}. Cek {VC_LOG}")
+
+
+def sample_progress(sample_id: str) -> dict:
+    data = http_json("GET", "/samples")
+    for s in data.get("samples", []):
+        if s.get("id") == sample_id:
+            return s
+    raise RuntimeError(f"Sample model '{sample_id}' tidak ada. Pilihan: "
+                       + ", ".join(x.get("id", "?") for x in data.get("samples", [])))
+
+
+def ensure_model(args) -> str:
+    models = http_json("GET", "/models")
+    current = [m for m in models.get("models", [])]
+
+    if args.import_model:
+        path = Path(args.import_model)
+        if not path.is_file():
+            raise RuntimeError(f"File model tidak ada: {path}")
+        log(f"[VoiceLive] mengunggah model {path.name} ...")
+        raw = path.read_bytes()
+        res = http_json("POST", f"/models/upload?name={urllib.parse.quote(path.stem)}", raw=raw, timeout=120)
+        model = res.get("model") or {}
+        if model.get("id"):
+            return select_model(model["id"])
+        current = http_json("GET", "/models").get("models", [])
+
+    if args.model:
+        ids = [m.get("id") for m in current]
+        if args.model in ids:
+            return select_model(args.model)
+        if args.model in [m.get("id") for m in models.get("models", [])]:
+            return select_model(args.model)
+        raise RuntimeError(f"Model '{args.model}' tidak terpasang. Terpasang: {ids}")
+
+    if current:
+        selected = models.get("selected")
+        chosen = selected or current[0].get("id")
+        return select_model(chosen)
+
+    # Belum ada model: coba model lokal di assets/local/voice, lalu model contoh.
+    local_dir = ROOT / "assets" / "local" / "voice"
+    local_pth = sorted(local_dir.glob("*.pth")) if local_dir.is_dir() else []
+    if local_pth:
+        log(f"[VoiceLive] mengunggah model lokal {local_pth[0].name} ...")
+        raw = local_pth[0].read_bytes()
+        res = http_json("POST", f"/models/upload?name={urllib.parse.quote(local_pth[0].stem)}", raw=raw, timeout=180)
+        model_id = (res.get("model") or {}).get("id")
+        if not model_id:
+            raise RuntimeError("Upload model lokal gagal.")
+        return select_model(model_id)
+
+    sid = args.sample
+    info = sample_progress(sid)
+    if info.get("progress", {}).get("state") != "installed":
+        total = info.get("bytes") or 0
+        log(f"[VoiceLive] belum ada model suara. Mengunduh contoh '{info.get('name', sid)}' "
+            f"({total / 1e6:.1f} MB) sekali saja ...")
+        http_json("POST", f"/samples/{sid}/download", timeout=30)
+        last_line = 0
+        deadline = time.time() + 1800
+        while time.time() < deadline:
+            st = sample_progress(sid)
+            prog = st.get("progress", {})
+            if prog.get("state") == "error":
+                raise RuntimeError(f"Gagal mengunduh model contoh: {prog.get('error')}")
+            if st.get("state") == "installed" or prog.get("state") == "installed":
+                break
+            done = prog.get("bytes") or 0
+            if total and time.time() - last_line > 2:
+                print(f"\r[VoiceLive] mengunduh model: {done / 1e6:.1f}/{total / 1e6:.1f} MB "
+                      f"({done * 100 / total:.0f}%)", end="", flush=True)
+                last_line = time.time()
+            time.sleep(1.0)
+        print()
+    models = http_json("GET", "/models")
+    current = models.get("models", [])
+    if not current:
+        raise RuntimeError("Model contoh sudah terunduh tetapi tidak muncul di daftar model.")
+    return select_model(models.get("selected") or current[0].get("id"))
+
+
+def select_model(model_id: str) -> str:
+    res = http_json("POST", f"/models/{model_id}/select?wait_ms=3000", {})
+    log(f"[VoiceLive] model aktif: {model_id}")
+    return model_id
+
+
+def pick_device(devices: list[dict], direction: str, wanted: str | None, prefer_cable: bool):
+    key = "input" if direction == "input" else "output"
+    default_key = "default_input" if direction == "input" else "default_output"
+    pool = [d for d in devices if d.get(key)]
+    if wanted:
+        w = wanted.lower()
+        for d in pool:
+            if w in (d.get("name") or "").lower():
+                return d
+        log(f"[VoiceLive] peringatan: perangkat {direction} '{wanted}' tidak ada, pakai default.")
+    if prefer_cable:
+        for d in pool:
+            if "cable input" in (d.get("name") or "").lower():
+                return d
+    for d in pool:
+        if d.get(default_key):
+            return d
+    return pool[0] if pool else None
+
+
+def ensure_voice(args) -> dict:
+    server_pid = ensure_server()
+    model_id = ensure_model(args)
+
+    settings = http_json("GET", "/settings").get("settings", {})
+    current_backend = (settings.get("global") or {}).get("backend")
+    wanted_backend = args.backend or current_backend or "cpu"
+    if current_backend != wanted_backend:
+        http_json("PATCH", "/settings?wait_ms=3000", {"global": {"backend": wanted_backend}})
+    log(f"[VoiceLive] backend: {wanted_backend}")
+
+    devices = http_json("GET", "/audio/devices").get("devices", [])
+    mic = pick_device(devices, "input", args.mic, prefer_cable=False)
+    out = pick_device(devices, "output", args.out, prefer_cable=True)
+    if not mic or not out:
+        raise RuntimeError("Perangkat audio input/output tidak ditemukan.")
+    http_json("PUT", "/route?wait_ms=5000", {
+        "input": "mic",
+        "output": "speaker",
+        "input_device": mic["id"],
+        "output_device": out["id"],
+    })
+    log(f"[VoiceLive] rute langsung: {mic['name']}  ->  {out['name']}")
+
+    status = http_json("GET", "/status")
+    if status.get("state") != "running":
+        t0 = time.time()
+        try:
+            http_json("POST", "/start?wait_ms=15000", {})
+        except Exception as first_err:
+            if wanted_backend == "directml":
+                log(f"[VoiceLive] DirectML gagal ({first_err}); fallback ke CPU.")
+                http_json("PATCH", "/settings?wait_ms=3000", {"global": {"backend": "cpu"}})
+                wanted_backend = "cpu"
+                http_json("POST", "/start?wait_ms=15000", {})
+            else:
+                raise
+        status = http_json("GET", "/status")
+        while status.get("state") == "loading" and time.time() - t0 < 60:
+            time.sleep(0.5)
+            status = http_json("GET", "/status")
+        if status.get("state") != "running":
+            raise RuntimeError(f"VoiceLive gagal mulai: state={status.get('state')} "
+                               f"error={status.get('last_error')}")
+
+    engine = status.get("engine") or {}
+    latency_ms = float(engine.get("latency_sec") or 0) * 1000
+    log(f"[VoiceLive] SIAP - suara langsung diubah (tanpa LLM/TTS), "
+        f"latensi engine ~{latency_ms:.0f} ms")
+    cable = "cable input" in (out.get("name") or "").lower()
+    if not cable:
+        log("  Catatan: VB-Audio Cable belum terpasang; output ke speaker.")
+        log("  Di OBS pakai Audio Output Capture (Desktop Audio / speaker) atau instal VB-Cable.")
+    else:
+        log("  Output ke CABLE Input; di OBS pakai Audio Input Capture: CABLE Output.")
+    return {"model": model_id, "backend": wanted_backend, "mic": mic["name"],
+            "out": out["name"], "cable": cable, "server_pid": server_pid}
+
+
+def write_face_settings(args) -> None:
+    """Set switch_states.json FaceLive: tracking + filter realtime (async swap, mirror, FPS)."""
+    state_path = FACE_DIR / "switch_states.json"
+    state = {}
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+    except Exception:
+        state = {}
+    state.update({
+        "live_mirror": True,
+        "live_resizable": True,
+        "live_async_swap": True,
+        "show_fps": True,
+        "color_correction": True,
+        "poisson_blend": False,
+        "many_faces": False,
+        "map_faces": False,
+        "fp_ui": {"face_enhancer": False, "face_enhancer_gpen256": False, "face_enhancer_gpen512": False},
+        "mouth_mask": False,
+        "show_mouth_mask_box": False,
+        "mouth_mask_size": 0.0,
+        "det_size": int(args.face_det),
+        "nsfw_filter": False,
+    })
+    res = state.get("capture_resolution")
+    if not (isinstance(res, (list, tuple)) and len(res) == 2 and all(isinstance(x, int) and x > 0 for x in res)):
+        state["capture_resolution"] = [640, 480]
+    state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+def ensure_face(args, state: dict) -> int | None:
+    pid = state.get("face_pid")
+    if pid_alive(pid):
+        log(f"[FaceLive] sudah jalan (PID {pid})")
+        return pid
+    if not FACE_PY.exists():
+        log(f"[FaceLive] tidak ditemukan: {FACE_PY}")
+        return None
+    if not FACE_RUN.exists():
+        log(f"[FaceLive] tidak ditemukan: {FACE_RUN}")
+        return None
+    write_face_settings(args)
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PATH"] = f"{FFMPEG_BIN};{FACE_DIR};" + env.get("PATH", "")
+    cmd = [
+        str(FACE_PY), "run.py",
+        "--execution-provider", "dml",
+        "--lang", "id",
+        "--live-resizable",
+        "--live-mirror",
+        "--det-size", str(args.face_det),
+    ]
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    face_log = LOG_DIR / "facelive-realtime.log"
+    log_handle = open(face_log, "ab")
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(FACE_DIR),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=log_handle,
+        stderr=subprocess.STDOUT,
+        creationflags=CREATE_NEW_PROCESS_GROUP,
+    )
+    log(f"[FaceLive] dibuka (PID {proc.pid}) - tracking + filter face swap, Async swap aktif, det {args.face_det}")
+    log(f"  Log: {face_log}")
+    if FACE_FACE.exists():
+        log(f"  Wajah referensi: {FACE_FACE}")
+        log("  Pilih wajah referensi + kamera, lalu klik 'Langsung' (Live). Jendela 'Live Preview' = output.")
+    return proc.pid
+
+
+def ensure_obs(state: dict) -> int | None:
+    pid = state.get("obs_pid")
+    if pid_alive(pid):
+        log(f"[OBS] sudah jalan (PID {pid})")
+        return pid
+    if not OBS_EXE.exists():
+        log(f"[OBS] tidak ditemukan di {OBS_EXE}")
+        return None
+    proc = subprocess.Popen(
+        [str(OBS_EXE)],
+        cwd=str(OBS_EXE.parent),
+        creationflags=CREATE_NEW_PROCESS_GROUP,
+    )
+    log(f"[OBS] dibuka (PID {proc.pid})")
+    return proc.pid
+
+
+def cmd_start(args) -> int:
+    state = load_state()
+    if not args.no_voice:
+        try:
+            state["voice"] = ensure_voice(args)
+            if (state["voice"] or {}).get("server_pid"):
+                state["vc_pid"] = state["voice"]["server_pid"]
+        except Exception as exc:
+            log(f"[VoiceLive] GAGAL: {exc}")
+            if args.voice_only:
+                return 1
+    if not args.no_face:
+        state["face_pid"] = ensure_face(args, state)
+    if not args.no_obs:
+        state["obs_pid"] = ensure_obs(state)
+    save_state(state)
+    if args.open_ui and not args.no_voice:
+        webbrowser.open(f"http://127.0.0.1:{VC_PORT}/")
+    log()
+    log("Alur realtime aktif (TANPA LLM/TTS):")
+    log("  Mic -> VoiceLive -> speaker/CABLE   |   Kamera -> FaceLive (tracking+filter) -> OBS -> TikTok")
+    if not args.no_voice:
+        v = state.get("voice") or {}
+        log(f"  Suara : {v.get('mic', '?')} -> {v.get('model', '?')} -> {v.get('out', '?')} [{v.get('backend', '?')}]")
+    if not args.no_face and state.get("face_pid"):
+        log("  Wajah : FaceLive - pilih wajah + kamera, klik 'Langsung'; FPS tampil di kiri atas.")
+    if not args.no_obs and state.get("obs_pid"):
+        log("  OBS   : Window Capture = jendela 'Live Preview'; Audio = CABLE Output / Desktop Audio.")
+    log("Cek kapan saja: .venv\\Scripts\\python.exe tools\\kinalive_realtime.py status")
+    return 0
+
+
+def cmd_status(_args) -> int:
+    print("== Kinalive Live Realtime ==")
+    ok = server_up()
+    if not ok:
+        print("VoiceLive: server tidak berjalan di port", VC_PORT)
+    else:
+        st = http_json("GET", "/status")
+        eng = st.get("engine") or {}
+        perf = st.get("perf") or {}
+        models = http_json("GET", "/models")
+        print(f"VoiceLive: state={st.get('state')}  model={models.get('selected')}  "
+              f"backend={(eng.get('backend') if eng else None)}")
+        if eng:
+            print(f"  latensi engine ~{float(eng.get('latency_sec') or 0) * 1000:.0f} ms, "
+                  f"proc p50={perf.get('proc_ms_p50', 0):.1f} ms, p99={perf.get('proc_ms_p99', 0):.1f} ms")
+        route = st.get("route") or {}
+        print(f"  rute: {route.get('input')}={route.get('input_device')} -> {route.get('output')}={route.get('output_device')}")
+        print(f"  level: in={st.get('input_level_db')} dB  out={st.get('output_level_db')} dB")
+        if st.get("last_error"):
+            print("  error:", st.get("last_error"))
+    state = load_state()
+    print(f"FaceLive: {'jalan' if pid_alive(state.get('face_pid')) else 'tidak jalan'} (PID {state.get('face_pid')})")
+    print(f"OBS     : {'jalan' if pid_alive(state.get('obs_pid')) else 'tidak jalan'} (PID {state.get('obs_pid')})")
+    return 0
+
+
+def cmd_stop(args) -> int:
+    if server_up():
+        try:
+            http_json("POST", "/stop?wait_ms=3000", {}, timeout=10)
+            print("VoiceLive: konversi dihentikan (mic/audio dilepas).")
+        except Exception as exc:
+            print("VoiceLive: gagal stop:", exc)
+    state = load_state()
+    for key, label in (("face_pid", "FaceLive"), ("obs_pid", "OBS"), ("vc_pid", "Server VoiceLive")):
+        pid = state.get(key)
+        if pid and pid_alive(pid) and (key != "obs_pid" or args.all):
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print(f"{label}: dihentikan (PID {pid}).")
+            state[key] = None
+    save_state(state)
+    return 0
+
+
+def cmd_models(_args) -> int:
+    ensure_server()
+    models = http_json("GET", "/models")
+    print("Terpasang:", [(m.get("id"), m.get("name")) for m in models.get("models", [])],
+          "selected=", models.get("selected"))
+    samples = http_json("GET", "/samples")
+    print("Contoh:")
+    for s in samples.get("samples", []):
+        print(f"  {s.get('id'):16s} {s.get('name')}  {(s.get('bytes') or 0) / 1e6:.0f} MB  state={s.get('state')}")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Kinalive Live Realtime (voice langsung + face tracking/filter)")
+    sub = ap.add_subparsers(dest="cmd")
+
+    p_start = sub.add_parser("start", help="jalankan VoiceLive + FaceLive + OBS")
+    p_start.add_argument("--backend", choices=["cpu", "directml"], default=None,
+                         help="backend RVC (default: cpu - realtime, tidak rebutan VRAM dengan FaceLive)")
+    p_start.add_argument("--sample", default=DEFAULT_SAMPLE, help="id model contoh VCClient jika belum ada model")
+    p_start.add_argument("--model", default=None, help="id model terpasang yang dipakai")
+    p_start.add_argument("--import", dest="import_model", default=None, help="path file .pth untuk diunggah")
+    p_start.add_argument("--mic", default=None, help="kata kunci nama mikrofon (default: default Windows)")
+    p_start.add_argument("--out", default=None, help="kata kunci nama output (default: CABLE Input, lalu speaker)")
+    p_start.add_argument("--face-det", type=int, choices=[160, 320, 640], default=320,
+                         help="ukuran deteksi wajah FaceLive (320 = cepat)")
+    p_start.add_argument("--no-voice", action="store_true")
+    p_start.add_argument("--no-face", action="store_true")
+    p_start.add_argument("--no-obs", action="store_true")
+    p_start.add_argument("--voice-only", action="store_true", help="berhenti jika suara gagal disiapkan")
+    p_start.add_argument("--open-ui", action="store_true", help="buka UI VoiceLive di browser")
+
+    p_stop = sub.add_parser("stop", help="hentikan konversi suara + FaceLive (dan OBS dengan --all)")
+    p_stop.add_argument("--all", action="store_true", help="tutup OBS juga")
+    sub.add_parser("status", help="lihat status realtime")
+    sub.add_parser("models", help="daftar model suara")
+
+    args = ap.parse_args()
+    if args.cmd in (None, "start"):
+        if args.cmd is None:
+            args = p_start.parse_args([])
+        return cmd_start(args)
+    if args.cmd == "status":
+        return cmd_status(args)
+    if args.cmd == "stop":
+        return cmd_stop(args)
+    if args.cmd == "models":
+        return cmd_models(args)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

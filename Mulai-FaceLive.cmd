@@ -24,9 +24,11 @@ if not exist "%PY%" (
 
 rem  --lang id      : UI bahasa Indonesia (locales\id.json)
 rem  --live-resizable: jendela preview bisa diubah ukurannya
+rem  --live-mirror   : tampilan kamera seperti cermin (mode filter)
+rem  --det-size 320  : deteksi wajah lebih cepat untuk realtime
 rem  --execution-provider dml : pakai GPU via DirectML
 echo  Wajah referensi Kina: %~dp0assets\local\face\kina_face.png
-"%PY%" run.py --execution-provider dml --lang id --live-resizable %*
+"%PY%" run.py --execution-provider dml --lang id --live-resizable --live-mirror --det-size 320 %*
 
 set "RC=%errorlevel%"
 echo.
