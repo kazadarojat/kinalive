@@ -3,13 +3,13 @@
 Kinalive adalah satu aplikasi desktop untuk live realtime dengan **dua fitur inti**:
 
 1. **Live Voice Changer** — mikrofon diubah langsung dengan model RVC (VCClient/VoiceLive) tanpa perantara.
-2. **Live Face/Body Changer** — kamera diubah realtime: bentuk tubuh diubah (pinggang, lengan, paha/betis, panjang kaki) dan wajah diganti mengikuti gerakan, lalu langsung dikirim ke live.
+2. **Live Face/Body Changer** — kamera diubah realtime: bentuk tubuh diubah (pinggang, lengan, paha/betis, panjang kaki), wajah diganti mengikuti gerakan, dan rambut depan/poni bisa diambil dari foto sumber, lalu langsung dikirim ke live.
 
 Tidak perlu OBS. Aplikasi punya pratinjau sendiri dan mengirim video + audio ke RTMP lewat FFmpeg.
 
 ```
 Kamera ─► MediaPipe Pose + segmentasi ─► warp tubuh ─┐
-        └► MediaPipe Face + InSwapper (async DML) ───┴► pratinjau ─► FFmpeg (H.264/AAC) ─► RTMP TikTok/IG/YouTube
+        └► MediaPipe Face + rambut + InSwapper (async DML) ─┴► pratinjau ─► FFmpeg (H.264/AAC) ─► RTMP TikTok/IG/YouTube
 Mik    ─► VoiceLive (RVC, chunk 60 ms) ─► CABLE Input / speaker ─► (opsional) audio CABLE Output ─► FFmpeg
 ```
 
@@ -31,9 +31,11 @@ Saat pertama dibuka:
 - **Reset bentuk** — kembalikan semua slider ke 0.
 - **Ganti wajah realtime** — aktif/nonaktif face swap.
 - **Pilih foto...** dan **Pakai Kina** — pilih foto wajah sumber. Default `assets\local\face\kina_face.png`.
+- **Ubah rambut ikut foto (poni)** — tempelkan ponih/rambut depan dari foto sumber mengikuti gerakan wajah; aktif hanya saat face swap aktif.
+- **Kepekatan rambut** — slider 0–100% untuk mengatur kekuatan ponih yang ditempel.
 - Status di bawah pratinjau menampilkan FPS, resolusi, status pose tubuh, waktu proses, dan status wajah.
 
-Cara kerja singkat: MediaPipe Pose Landmarker (33 titik + mask segmentasi) diukur menjadi sumbu tubuh dan radius; medan perpindahan diterapkan dengan `cv2.remap` di grid 160 px. Wajah dilacak MediaPipe Face Landmarker (5 titik alignment, ±20 ms) lalu InSwapper berjalan async di DirectML, hanya memproses crop terbaru. Pelacakan wajah dan pose berjalan di CPU agar tidak berebut VRAM dengan swap GPU.
+Cara kerja singkat: MediaPipe Pose Landmarker (33 titik + mask segmentasi) diukur menjadi sumbu tubuh dan radius; medan perpindahan diterapkan dengan `cv2.remap` di grid 160 px. Wajah dilacak MediaPipe Face Landmarker 478 titik; pusat iris (2 mata), ujung hidung, dan sudut mulut dipakai sebagai 5 titik alignment agar swap tepat di posisi. InSwapper berjalan async di DirectML, hanya memproses crop terbaru, lalu hasilnya diratakan warnanya dan dipertajam perlahan di area wajah. Untuk rambut, MediaPipe Hair Segmenter mengekstrak ponih dari foto sumber sekali saat foto dimuat; crop ponih ditempel ke frame dengan transformasi 5 titik yang sama dan tepi yang dilembutkan. Pelacakan wajah dan pose berjalan di CPU agar tidak berebut VRAM dengan swap GPU.
 
 ### 2. Suara
 
@@ -91,6 +93,7 @@ Kesimpulan: jalur yang layak adalah **reshape tubuh 2D berbasis pose + segmentas
 - **Fullbody di sini adalah ubah bentuk 2D**, bukan penggantian tubuh generatif (difusi video). Latar, tas, atau benda dekat tubuh bisa ikut melengkung bila slider terlalu kuat. Gunakan gerakan tenang dan pastikan tubuh terlihat penuh.
 - Penggantian tubuh generatif realtime belum layak di 4 GB VRAM; model seperti Wan2.2-Animate butuh GPU besar dan berjalan offline.
 - Face swap membutuhkan foto dengan satu wajah jelas; hanya satu wajah yang dilacak. Pemuatan pertama InsightFace lambat (±10 detik) dan berjalan di latar belakang.
+- **Ubah rambut** memindahkan ponih/rambut depan dari foto sumber (bukan mengganti seluruh mahkota rambut). Hiasan kepala dan kerah baju di foto sumber dipotong lewat jendela elips di area dahi. Hasil paling bersih bila warna rambut foto sumber mirip rambut asli; kurangi slider Kepekatan rambut atau matikan opsi rambut bila terlihat kurang cocok.
 - Audio live membutuhkan loopback virtual (VB-Cable). Tanpa itu, konversi suara hanya keluar ke speaker dan live harus tanpa audio.
 - Stream key tidak pernah ditulis ke disk; URL disimpan hanya skema + host.
 
@@ -108,15 +111,15 @@ Kinalive/
 ├─ Mulai-Kinalive.cmd          Launcher utama aplikasi all-in-one (tanpa OBS)
 ├─ tools/kinalive_app.py       Aplikasi PySide6: pratinjau, tab Tubuh & Wajah, Suara, Live
 ├─ tools/kinalive_body.py      MediaPipe Pose + segmentasi + warp tubuh
-├─ tools/kinalive_face.py      MediaPipe Face Landmarker + InSwapper async (via FaceLive)
-├─ tools/kinalive_visual.py    Pipeline kamera -> tubuh -> wajah -> pratinjau/stream
+├─ tools/kinalive_face.py      MediaPipe Face + Hair Segmenter + InSwapper async (via FaceLive)
+├─ tools/kinalive_visual.py    Pipeline kamera -> tubuh -> wajah/rambut -> pratinjau/stream
 ├─ tools/kinalive_voice.py     Layanan suara realtime (VCClient/RVC)
 ├─ tools/kinalive_stream.py    Streaming FFmpeg RTMP (video + audio dshow)
 ├─ tools/kinalive_realtime.py  Orkestrator suara/CLI (dipakai layanan suara)
 ├─ tools/selfcheck.py          Cek mandiri offline
-├─ tests/                      20 tes unit (tubuh, wajah, stream, UI offscreen)
+├─ tests/                      25 tes unit (tubuh, wajah, rambut, stream, UI offscreen)
 ├─ assets/local/models/pose/   pose_landmarker_lite.task (diunduh otomatis, lokal)
-├─ assets/local/models/face/   face_landmarker.task (diunduh otomatis, lokal)
+├─ assets/local/models/face/   face_landmarker.task + hair_segmenter.tflite (diunduh otomatis, lokal)
 ├─ assets/local/face/          kina_face.png (foto wajah referensi, lokal)
 ├─ assets/local/voice/         Model RVC .pth (lokal)
 ├─ facelive/                   Deep-Live-Cam + venv + model swap (lokal, tidak masuk git)
@@ -127,7 +130,7 @@ Kinalive/
 ├─ LICENSE / NOTICE            Wajib dipertahankan (AGPL-3.0)
 ```
 
-Model pose/wajah diunduh sekali dari penyimpanan MediaPipe (Google) bila belum ada; tanpa Internet, salin berkas `.task` ke folder di atas.
+Model pose/wajah/rambut diunduh sekali dari penyimpanan MediaPipe (Google) bila belum ada; tanpa Internet, salin berkas `.task` dan `.tflite` ke folder di atas.
 
 ## Tes dan pemeriksaan
 
@@ -155,7 +158,7 @@ python tools\selfcheck.py
 - **Live gagal karena perangkat audio** — VB-Cable belum terpasang atau nama perangkat berbeda; matikan "Sertakan audio" atau sesuaikan nama perangkat.
 - **FFmpeg tidak ditemukan** — pasang di `C:\ffmpeg\bin\ffmpeg.exe` atau atur env `KINALIVE_FFMPEG`.
 - **Suara overrun/drop** — pilih chunk 80 ms atau kurangi aplikasi CPU lain; backend tetap CPU.
-- **Model wajah/pose gagal diunduh** — unduh manual dari URL MediaPipe (lihat `tools/kinalive_face.py` dan `tools/kinalive_body.py`) ke `assets\local\models\`.
+- **Model wajah/pose/rambut gagal diunduh** — unduh manual dari URL MediaPipe (lihat `tools/kinalive_face.py` dan `tools/kinalive_body.py`) ke `assets\local\models\`. Jika model rambut tidak tersedia, face swap tetap berjalan tanpa ubah rambut dan log menampilkan "Ubah rambut tidak tersedia".
 - **DirectML error saat swap** — pastikan `facelive\modules\face_analyser.py` tetap memakai detektor CPU saat DML aktif (sudah dipatch di folder lokal).
 
 ## Lisensi dan komponen pihak ketiga
@@ -166,4 +169,4 @@ Komponen pihak ketiga (lokal, tidak masuk git):
 
 - [Deep-Live-Cam](https://github.com/hacksider/Deep-Live-Cam) — AGPL-3.0 (`facelive/LICENSE`); model InSwapper mengikuti ketentuan masing-masing.
 - [VCClient / voice-changer](https://github.com/w-okada/voice-changer) v3.0.2 — MIT (`voicelive/.../LICENSE.txt`); model RVC mengikuti ketentuan masing-masing.
-- [MediaPipe](https://github.com/google-ai-edge/mediapipe) — Apache-2.0 (paket Python + model Pose/Face Landmarker dari penyimpanan MediaPipe).
+- [MediaPipe](https://github.com/google-ai-edge/mediapipe) — Apache-2.0 (paket Python + model Pose Landmarker, Face Landmarker, dan Hair Segmenter dari penyimpanan MediaPipe).

@@ -298,7 +298,11 @@ class VisualPipeline:
                                 last_target = None
                         if last_target is not None:
                             try:
-                                frame = engine.swap(last_target, frame)
+                                frame = engine.swap(
+                                    last_target, frame,
+                                    hair=bool(cfg.get("hair_swap", True)),
+                                    hair_strength=float(cfg.get("hair_strength", 1.0)),
+                                )
                                 face_found = True
                             except Exception as exc:
                                 self._safe(self._on_log, f"Swap wajah gagal: {exc}")

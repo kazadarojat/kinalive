@@ -123,11 +123,19 @@ def t_app():
           "dshow" in stream and "libx264" in stream and "flv" in stream)
     check("face tracker MediaPipe + cache sumber",
           "FaceLandmarker" in face and "_SOURCE_CACHE" in face)
+    check("face swap lebih rapi: iris 478 titik + koreksi tone/tajam",
+          "_EYE_IRIS_A" in face and "refine_face_swap" in face and "COLOR_BGR2LAB" in face)
+    check("ubah rambut: MediaPipe Hair Segmenter + warp 5 titik",
+          "HairSegmenter" in face and "clean_hair_mask" in face and "warp_hair_layer" in face)
+    check("UI rambut + pipeline mengirim hair_swap/hair_strength",
+          "hair_swap_cb" in app and "hair_slider" in app
+          and "hair_swap" in visual and "hair_strength" in visual)
     check("body reshape MediaPipe pose + warp",
           "PoseLandmarker" in body and "cv2.remap" in body and "WARP_GRID_WIDTH = 160" in body)
     for rel in (
         "assets/local/models/pose/pose_landmarker_lite.task",
         "assets/local/models/face/face_landmarker.task",
+        "assets/local/models/face/hair_segmenter.tflite",
     ):
         path = ROOT / rel
         if path.parent.parent.parent.is_dir():

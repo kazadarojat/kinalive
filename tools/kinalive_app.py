@@ -61,6 +61,8 @@ DEFAULT_SETTINGS = {
     "mirror": True,
     "face_swap": True,
     "face_path": str(DEFAULT_FACE) if DEFAULT_FACE.is_file() else "",
+    "hair_swap": True,
+    "hair_strength": 100,
     "reshape_enabled": True,
     "waist": 30,
     "arms": 15,
@@ -356,9 +358,16 @@ class MainWindow(QMainWindow):
         face_row.addWidget(kina_btn)
         face_row.addStretch(1)
         face_layout.addLayout(face_row)
+        self.hair_swap_cb = QCheckBox("Ubah rambut ikut foto (poni)")
+        self.hair_swap_cb.toggled.connect(self._on_hair_toggled)
+        face_layout.addWidget(self.hair_swap_cb)
+        self.hair_slider = self._add_slider_row(
+            face_layout, "Kepekatan rambut", self.settings.get("hair_strength", 100),
+            "hair_strength", scale=0.01)
         face_hint = QLabel(
             "Wajah dideteksi dengan MediaPipe (~10 ms) dan swap berjalan async di GPU DirectML. "
-            "Pakai wajah milik sendiri atau yang sudah diizinkan."
+            "Rambut depan/poni diambil dari foto sumber memakai segmentasi MediaPipe lalu mengikuti "
+            "gerakan wajah. Pakai wajah milik sendiri atau yang sudah diizinkan."
         )
         face_hint.setObjectName("hint")
         face_hint.setWordWrap(True)
@@ -367,7 +376,8 @@ class MainWindow(QMainWindow):
         layout.addStretch(1)
         return self._scroll_tab(page)
 
-    def _add_slider_row(self, layout: QVBoxLayout, label_text: str, value: int, key: str) -> QSlider:
+    def _add_slider_row(self, layout: QVBoxLayout, label_text: str, value: int, key: str,
+                        scale: float = 1.0) -> QSlider:
         row_widget = QWidget()
         row = QHBoxLayout(row_widget)
         row.setContentsMargins(0, 0, 0, 0)
@@ -380,16 +390,17 @@ class MainWindow(QMainWindow):
         value_label.setMinimumWidth(42)
         value_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         slider.valueChanged.connect(lambda v, lbl=value_label: lbl.setText(f"{int(v)}%"))
-        slider.valueChanged.connect(lambda v, k=key: self._push_slider(k, int(v)))
+        slider.valueChanged.connect(
+            lambda v, k=key, s=scale: self._push_slider(k, int(v) if s == 1.0 else float(v) * s))
         row.addWidget(label)
         row.addWidget(slider, 1)
         row.addWidget(value_label)
         layout.addWidget(row_widget)
         return slider
 
-    def _push_slider(self, key: str, value: int) -> None:
+    def _push_slider(self, key: str, value) -> None:
         if self.pipeline is not None:
-            self.pipeline.set_config(**{key: int(value)})
+            self.pipeline.set_config(**{key: value})
 
     def _build_voice_tab(self) -> QScrollArea:
         page = QWidget()
@@ -583,7 +594,10 @@ class MainWindow(QMainWindow):
         self.audio_check.setChecked(bool(s.get("stream_audio", True)))
         self.audio_device_edit.setText(str(s.get("audio_device") or DEFAULT_AUDIO_DEVICE))
         self._set_face_path(str(s.get("face_path") or ""), bump_gen=False)
+        self.hair_swap_cb.setChecked(bool(s.get("hair_swap", True)))
+        self.hair_slider.setValue(int(np.clip(int(s.get("hair_strength", 100)), 0, 100)))
         self.face_swap_cb.setChecked(bool(s.get("face_swap", True)) and bool(self._face_path))
+        self._update_face_controls()
         self._update_voice_controls()
 
     def _save_settings(self) -> None:
@@ -596,6 +610,8 @@ class MainWindow(QMainWindow):
                 "mirror": bool(self.mirror_cb.isChecked()),
                 "face_swap": bool(self.face_swap_cb.isChecked()),
                 "face_path": self._face_path,
+                "hair_swap": bool(self.hair_swap_cb.isChecked()),
+                "hair_strength": int(self.hair_slider.value()),
                 "reshape_enabled": bool(self.reshape_cb.isChecked()),
                 "waist": int(self.waist_slider.value()),
                 "arms": int(self.arms_slider.value()),
@@ -648,6 +664,8 @@ class MainWindow(QMainWindow):
             "face_swap": bool(self.face_swap_cb.isChecked()),
             "face_path": self._face_path,
             "face_gen": self._face_gen,
+            "hair_swap": bool(self.hair_swap_cb.isChecked()),
+            "hair_strength": float(self.hair_slider.value()) / 100.0,
             "reshape_enabled": bool(self.reshape_cb.isChecked()),
             "waist": int(self.waist_slider.value()),
             "arms": int(self.arms_slider.value()),
@@ -824,6 +842,11 @@ class MainWindow(QMainWindow):
             self._push_visual_config()
         self._append_log("Memakai wajah referensi Kina.")
 
+    def _update_face_controls(self) -> None:
+        face_on = self.face_swap_cb.isChecked()
+        self.hair_swap_cb.setEnabled(face_on)
+        self.hair_slider.setEnabled(face_on and self.hair_swap_cb.isChecked())
+
     def _on_face_toggled(self, checked: bool) -> None:
         if checked and not self._face_path:
             if DEFAULT_FACE.is_file():
@@ -833,10 +856,17 @@ class MainWindow(QMainWindow):
                 self.face_swap_cb.blockSignals(True)
                 self.face_swap_cb.setChecked(False)
                 self.face_swap_cb.blockSignals(False)
+                self._update_face_controls()
                 self._push_visual_config()
                 return
+        self._update_face_controls()
         self._push_visual_config()
         self._append_log("Face swap diaktifkan." if checked else "Face swap dimatikan.")
+
+    def _on_hair_toggled(self, checked: bool) -> None:
+        self._update_face_controls()
+        self._push_visual_config()
+        self._append_log("Ubah rambut aktif." if checked else "Ubah rambut nonaktif.")
 
     # ----------------------------------------------------------------- voice
     def _update_voice_controls(self) -> None:

@@ -89,6 +89,8 @@ class AppTest(unittest.TestCase):
         self.assertEqual(w.arms_slider.value(), 15)
         self.assertEqual(w.legs_slider.value(), 12)
         self.assertEqual(w.leg_length_slider.value(), 5)
+        self.assertTrue(w.hair_swap_cb.isChecked())
+        self.assertEqual(w.hair_slider.value(), 100)
         # URL ber-key di disk disanitasi saat dimuat
         self.assertEqual(w.url_edit.text(), "rtmp://live.example.com")
         self.assertEqual(w.bitrate_spin.value(), 3456)
@@ -104,6 +106,33 @@ class AppTest(unittest.TestCase):
         self.assertNotIn("stream_key", data)
         self.assertEqual(data["stream_url"], "rtmp://live.example.com")
         self.assertEqual(data["stream_size"], "720x1280")
+        self.assertEqual(data["hair_swap"], True)
+
+    def test_hair_settings_saved_and_hair_controls_follow_face_swap(self):
+        w = self._make_window()
+        w._voice_touched = True
+        dummy = _DummyPipeline()
+        w.pipeline = dummy
+        self.assertTrue(w.hair_swap_cb.isEnabled())
+        self.assertTrue(w.hair_slider.isEnabled())
+        w.hair_slider.setValue(55)
+        self.assertAlmostEqual(dummy.configs[-1].get("hair_strength"), 0.55, places=2)
+        w.hair_swap_cb.setChecked(False)
+        self.assertIs(dummy.configs[-1].get("hair_swap"), False)
+        self.assertFalse(w.hair_slider.isEnabled())
+        w.hair_swap_cb.setChecked(True)
+        self.assertIs(dummy.configs[-1].get("hair_swap"), True)
+        w.face_swap_cb.setChecked(False)
+        self.assertFalse(w.hair_swap_cb.isEnabled())
+        self.assertFalse(w.hair_slider.isEnabled())
+        w.face_swap_cb.setChecked(True)
+        self.assertTrue(w.hair_swap_cb.isEnabled())
+        self.assertTrue(w.hair_slider.isEnabled())
+        w.pipeline = None
+        w.close()
+        data = json.loads(self.settings_path.read_text(encoding="utf-8"))
+        self.assertEqual(data["hair_swap"], True)
+        self.assertEqual(data["hair_strength"], 55)
 
     def test_slider_and_face_push_to_pipeline(self):
         w = self._make_window()

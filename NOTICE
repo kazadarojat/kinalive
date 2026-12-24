@@ -13,7 +13,7 @@ Kinalive bukan bagian resmi proyek tersebut dan tidak menggunakan nama, logo, at
 Komponen pihak ketiga mengikuti lisensi masing-masing:
 - Deep-Live-Cam (AGPL-3.0) dan model InSwapper (ketentuan model masing-masing) — folder facelive/.
 - VCClient / voice-changer v3.0.2 (MIT) dan model suara RVC (ketentuan model masing-masing) — folder voicelive/.
-- MediaPipe (Apache-2.0) beserta model Pose Landmarker dan Face Landmarker dari penyimpanan MediaPipe.
+- MediaPipe (Apache-2.0) beserta model Pose Landmarker, Face Landmarker, dan Hair Segmenter dari penyimpanan MediaPipe.
 - FFmpeg (LGPL/GPL sesuai build), Python dan pustaka Python lain yang dipakai (PySide6, OpenCV, NumPy, ONNX Runtime, dsb.).
 - VB-Audio Virtual Cable (ketentuan VB-Audio) bersifat opsional untuk routing audio.
 
