@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
 import urllib.parse
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,12 +18,12 @@ try:
 except ImportError:  # saat diimpor sebagai tools.kinalive_voice
     from tools import kinalive_realtime as rt
 
-VOICE_CHUNK_STEPS = (0.06, 0.07, 0.08)
+VOICE_CHUNK_SAFE = 0.08
 
 
 def next_voice_chunk(status: dict, prev_overruns: int = 0,
                      prev_dropped_ms: float = 0.0) -> float | None:
-    """Tentukan chunk berikutnya (detik) agar suara tidak patah-patah."""
+    """Chunk aman 80 ms bila CPU kewalahan; tidak ada langkah antara yang rapuh."""
     try:
         chunk_ms = float(status.get("chunk_ms") or 0.0)
     except Exception:
@@ -32,16 +33,13 @@ def next_voice_chunk(status: dict, prev_overruns: int = 0,
     overruns = int(status.get("overruns") or 0)
     dropped = float(status.get("dropped_ms") or 0.0)
     if overruns > prev_overruns or dropped > prev_dropped_ms + 1.0:
-        return 0.08
+        return VOICE_CHUNK_SAFE
     proc50 = float(status.get("proc_ms") or 0.0)
     proc99 = float(status.get("proc_p99") or 0.0)
     overloaded = (proc50 > 0.84 * chunk_ms
                   or (proc99 > 0.0 and proc99 > 0.96 * chunk_ms))
     if overloaded:
-        for step in VOICE_CHUNK_STEPS:
-            if step * 1000.0 > chunk_ms + 0.5:
-                return step
-        return 0.08
+        return VOICE_CHUNK_SAFE
     return None
 
 
@@ -49,6 +47,10 @@ class VoiceService:
     def __init__(self, log: Callable[[str], None] | None = None):
         self.log = log or (lambda _m: None)
         self.server_pid: int | None = None
+        self._lock = threading.RLock()
+        self._last_start: dict | None = None
+        self._auto_upgraded = False
+        self._warned_overload = False
         self._watch_chunk_ms: float | None = None
         self._watch_overruns = 0
         self._watch_dropped = 0.0
@@ -79,23 +81,7 @@ class VoiceService:
         data = rt.http_json("GET", "/models", timeout=5)
         return list(data.get("models") or []), data.get("selected")
 
-    def start_conversion(self, model: str | None = None, backend: str = "cpu",
-                         chunk: float = 0.06, threads: int = 0,
-                         mic: str | None = None, out: str | None = None,
-                         import_model: str | None = None) -> dict:
-        self._bind_log()
-        args = SimpleNamespace(
-            import_model=import_model,
-            model=model or None,
-            sample=rt.DEFAULT_SAMPLE,
-            backend=backend or "cpu",
-            voice_chunk=float(chunk),
-            voice_threads=int(threads or 0),
-            no_tune=False,
-            mic=mic,
-            out=out,
-        )
-        result = rt.ensure_voice(args)
+    def _persist_result(self, result: dict) -> None:
         pid = result.get("server_pid")
         if pid:
             self._record_server(pid)
@@ -106,8 +92,43 @@ class VoiceService:
         if self.server_pid:
             state["vc_pid"] = self.server_pid
         rt.save_state(state)
-        self._reset_watch()
-        return result
+
+    def start_conversion(self, model: str | None = None, backend: str = "cpu",
+                         chunk: float = 0.08, threads: int = 0,
+                         mic: str | None = None, out: str | None = None,
+                         import_model: str | None = None) -> dict:
+        with self._lock:
+            self._bind_log()
+            args = SimpleNamespace(
+                import_model=import_model,
+                model=model or None,
+                sample=rt.DEFAULT_SAMPLE,
+                backend=backend or "cpu",
+                voice_chunk=float(chunk),
+                voice_threads=int(threads or 0),
+                no_tune=False,
+                mic=mic,
+                out=out,
+            )
+            self._last_start = {
+                "model": model or None,
+                "backend": backend or "cpu",
+                "chunk": float(chunk),
+                "threads": int(threads or 0),
+                "mic": mic,
+                "out": out,
+                "import_model": import_model,
+            }
+            result = rt.ensure_voice(args)
+            if result.get("backend"):
+                self._last_start["backend"] = result["backend"]
+            if result.get("chunk_sec"):
+                self._last_start["chunk"] = float(result["chunk_sec"])
+            self._persist_result(result)
+            self._auto_upgraded = False
+            self._warned_overload = False
+            self._reset_watch()
+            return result
 
     def upload_model(self, path: str) -> str:
         self._bind_log()
@@ -129,15 +150,18 @@ class VoiceService:
         return model_id
 
     def stop_conversion(self) -> None:
-        self._bind_log()
-        self._reset_watch()
-        if not rt.server_up():
-            return
-        try:
-            rt.http_json("POST", "/stop?wait_ms=3000", {}, timeout=10)
-            self._say("[Suara] Konversi dihentikan; mikrofon dan output dilepas.")
-        except Exception as exc:
-            self._say(f"[Suara] Gagal menghentikan konversi: {exc}")
+        with self._lock:
+            self._bind_log()
+            self._reset_watch()
+            self._auto_upgraded = False
+            self._warned_overload = False
+            if not rt.server_up():
+                return
+            try:
+                rt.http_json("POST", "/stop?wait_ms=3000", {}, timeout=10)
+                self._say("[Suara] Konversi dihentikan; mikrofon dan output dilepas.")
+            except Exception as exc:
+                self._say(f"[Suara] Gagal menghentikan konversi: {exc}")
 
     def _reset_watch(self) -> None:
         self._watch_chunk_ms = None
@@ -181,8 +205,40 @@ class VoiceService:
             "last_error": st.get("last_error"),
         }
 
+    def _restart_with_chunk(self, chunk: float) -> tuple[dict, dict]:
+        """Stop bersih lalu mulai sekali pada chunk aman; hindari rebuild saat audio live."""
+        with self._lock:
+            base = dict(self._last_start or {})
+            args = SimpleNamespace(
+                import_model=base.get("import_model"),
+                model=base.get("model"),
+                sample=rt.DEFAULT_SAMPLE,
+                backend=base.get("backend") or "cpu",
+                voice_chunk=float(chunk),
+                voice_threads=int(base.get("threads") or 0),
+                no_tune=False,
+                mic=base.get("mic"),
+                out=base.get("out"),
+            )
+            result = rt.ensure_voice(args)
+            if self._last_start is not None:
+                if result.get("backend"):
+                    self._last_start["backend"] = result["backend"]
+                self._last_start["chunk"] = float(result.get("chunk_sec") or chunk)
+            self._persist_result(result)
+            self._reset_watch()
+            fresh = self.status()
+            if not fresh.get("server") or fresh.get("error"):
+                fresh = {
+                    "server": True, "state": "running",
+                    "chunk_ms": float(result.get("chunk_sec") or chunk) * 1000.0,
+                    "proc_ms": 0.0, "total_ms": float(result.get("total_ms") or 0.0),
+                    "overruns": 0, "dropped_ms": 0.0,
+                }
+            return result, fresh
+
     def poll_status(self) -> dict:
-        """Ambil status dan naikkan chunk otomatis bila CPU mulai kewalahan."""
+        """Pantau beban CPU; bila perlu restart sekali ke chunk aman 80 ms tanpa PATCH live."""
         status = self.status()
         if not status.get("server") or status.get("error"):
             return status
@@ -202,22 +258,31 @@ class VoiceService:
         self._watch_dropped = dropped
         if target is None or target * 1000.0 <= chunk_ms + 0.5:
             return status
+        if self._auto_upgraded or not self._last_start:
+            status["overloaded"] = True
+            if not self._warned_overload:
+                self._warned_overload = True
+                self._say(
+                    f"[Suara] CPU sibuk (proses {float(status.get('proc_ms') or 0):.0f} ms, "
+                    f"overrun {overruns}, drop {dropped:.0f} ms); suara bisa patah. "
+                    f"Kurangi beban CPU atau pakai chunk {VOICE_CHUNK_SAFE * 1000:.0f} ms."
+                )
+            return status
+        self._auto_upgraded = True
+        self._warned_overload = False
+        self._say(
+            f"[Suara] CPU sibuk (proses {float(status.get('proc_ms') or 0):.0f} ms, "
+            f"overrun {overruns}, drop {dropped:.0f} ms); memulai ulang sekali pada chunk "
+            f"{target * 1000.0:.0f} ms agar suara tidak patah-patah."
+        )
         try:
-            rt.http_json("PATCH", "/settings?wait_ms=8000",
-                         {"model": {"chunk_sec": round(float(target), 2)}})
+            _, fresh = self._restart_with_chunk(target)
         except Exception as exc:
             self._say(f"[Suara] Gagal menyesuaikan chunk otomatis: {exc}")
             return status
-        self._watch_chunk_ms = target * 1000.0
-        self._watch_overruns = overruns
-        self._watch_dropped = dropped
-        status["chunk_ms"] = target * 1000.0
-        status["adapted_chunk_ms"] = round(target * 1000.0)
-        self._say(
-            f"[Suara] CPU sibuk (proses {float(status.get('proc_ms') or 0):.0f} ms, "
-            f"overrun {overruns}, drop {dropped:.0f} ms); chunk dinaikkan otomatis "
-            f"ke {target * 1000.0:.0f} ms agar suara tidak patah-patah."
-        )
+        if fresh.get("server") and not fresh.get("error"):
+            fresh["adapted_chunk_ms"] = round(target * 1000.0)
+            return fresh
         return status
 
     def shutdown(self) -> None:

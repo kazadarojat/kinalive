@@ -71,7 +71,7 @@ DEFAULT_SETTINGS = {
     "legs": 12,
     "leg_length": 5,
     "voice_backend": "cpu",
-    "voice_chunk_ms": 60,
+    "voice_chunk_ms": 80,
     "voice_threads": 8,
     "voice_model": "",
     "stream_url": "",
@@ -454,8 +454,12 @@ class MainWindow(QMainWindow):
         form.addRow("Backend", self.backend_combo)
 
         self.chunk_combo = QComboBox()
-        for ms in (60, 70, 80):
-            self.chunk_combo.addItem(f"{ms} ms" + (" (tercepat)" if ms == 60 else " (aman)" if ms == 80 else ""), ms)
+        for ms, note in ((80, " (disarankan)"), (60, " (tercepat)")):
+            self.chunk_combo.addItem(f"{ms} ms{note}", ms)
+        self.chunk_combo.setToolTip(
+            "80 ms paling mulus saat kamera, efek wajah, dan live aktif bersamaan. "
+            "60 ms hanya untuk CPU yang longgar; bila kewalahan otomatis restart sekali ke 80 ms."
+        )
         form.addRow("Chunk suara", self.chunk_combo)
 
         self.threads_spin = QSpinBox()
@@ -566,14 +570,18 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ settings
     def _load_settings(self) -> dict:
         data = dict(DEFAULT_SETTINGS)
+        loaded: dict = {}
         try:
             path = _settings_path()
             if path.is_file():
-                loaded = json.loads(path.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
+                parsed = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    loaded = parsed
                     data.update(loaded)
         except Exception:
             pass
+        if "settings_version" not in loaded and int(data.get("voice_chunk_ms", 80)) <= 60:
+            data["voice_chunk_ms"] = 80
         default_face = DEFAULT_SETTINGS["face_path"]
         face_path = str(data.get("face_path") or "")
         if not face_path or not Path(face_path).is_file():
@@ -600,7 +608,7 @@ class MainWindow(QMainWindow):
         backend = str(s.get("voice_backend", "cpu"))
         idx = self.backend_combo.findData(backend)
         self.backend_combo.setCurrentIndex(idx if idx >= 0 else 0)
-        chunk = int(s.get("voice_chunk_ms", 60))
+        chunk = int(s.get("voice_chunk_ms", 80))
         idx = self.chunk_combo.findData(chunk)
         self.chunk_combo.setCurrentIndex(idx if idx >= 0 else 0)
         self.threads_spin.setValue(int(np.clip(int(s.get("voice_threads", 8)), 0, 16)))
@@ -631,6 +639,7 @@ class MainWindow(QMainWindow):
         try:
             res = self.res_combo.currentData() or (640, 480)
             data = {
+                "settings_version": 2,
                 "camera_index": self._current_camera_index(),
                 "camera_name": self._current_camera_name(),
                 "capture_width": int(res[0]),
@@ -647,7 +656,7 @@ class MainWindow(QMainWindow):
                 "legs": int(self.legs_slider.value()),
                 "leg_length": int(self.leg_length_slider.value()),
                 "voice_backend": str(self.backend_combo.currentData() or "cpu"),
-                "voice_chunk_ms": int(self.chunk_combo.currentData() or 60),
+                "voice_chunk_ms": int(self.chunk_combo.currentData() or 80),
                 "voice_threads": int(self.threads_spin.value()),
                 "voice_model": str(self.model_combo.currentData() or self._saved_voice_model or ""),
                 "stream_url": _sanitize_stream_url(self.url_edit.text()),
@@ -1069,7 +1078,7 @@ class MainWindow(QMainWindow):
         self._voice_touched = True
         model = self.model_combo.currentData() or self._saved_voice_model or None
         backend = str(self.backend_combo.currentData() or "cpu")
-        chunk = float(self.chunk_combo.currentData() or 60) / 1000.0
+        chunk = float(self.chunk_combo.currentData() or 80) / 1000.0
         threads = int(self.threads_spin.value())
         self._set_voice_busy(True, "Menyiapkan suara realtime (server, model, tuning latensi)...")
 
@@ -1200,14 +1209,25 @@ class MainWindow(QMainWindow):
             if "cable input" not in out:
                 lines.append("Catatan: VB-Cable belum terpasang; output ke speaker.")
             if int(status.get("overruns") or 0) > 0 or float(status.get("dropped_ms") or 0) > 0:
+                if status.get("overloaded"):
+                    lines.append(
+                        f"Peringatan: overrun {int(status.get('overruns') or 0)}, "
+                        f"drop {float(status.get('dropped_ms') or 0):.0f} ms. "
+                        "CPU sibuk; kurangi beban aplikasi lain agar suara mulus."
+                    )
+                else:
+                    lines.append(
+                        f"Peringatan: overrun {int(status.get('overruns') or 0)}, "
+                        f"drop {float(status.get('dropped_ms') or 0):.0f} ms. "
+                        "Chunk dinaikkan otomatis bila perlu."
+                    )
+            adapted = status.get("adapted_chunk_ms")
+            if adapted:
+                idx = self.chunk_combo.findData(int(adapted))
+                if idx >= 0 and self.chunk_combo.currentIndex() != idx:
+                    self.chunk_combo.setCurrentIndex(idx)
                 lines.append(
-                    f"Peringatan: overrun {int(status.get('overruns') or 0)}, "
-                    f"drop {float(status.get('dropped_ms') or 0):.0f} ms. "
-                    "Chunk dinaikkan otomatis bila perlu."
-                )
-            if status.get("adapted_chunk_ms"):
-                lines.append(
-                    f"Chunk dinaikkan otomatis ke {int(status.get('adapted_chunk_ms'))} ms agar tetap lancar."
+                    f"Chunk dinaikkan otomatis ke {int(adapted)} ms agar tetap lancar."
                 )
             if status.get("last_error"):
                 lines.append(f"Error terakhir: {status.get('last_error')}")

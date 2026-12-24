@@ -1,7 +1,7 @@
 r"""Kinalive - Live Realtime (voice changer langsung + face tracking/filter).
 
 Jalur langsung tanpa perantara:
-  Mic    -> VoiceLive (RVC / VCClient, chunk 60 ms) -> CABLE Input / speaker
+  Mic    -> VoiceLive (RVC / VCClient, chunk 80 ms) -> CABLE Input / speaker
   Kamera -> FaceLive (Deep-Live-Cam, tracking tiap 33 ms + swap) -> OBS -> TikTok
 
 Perintah:
@@ -281,6 +281,23 @@ def pick_device(devices: list[dict], direction: str, wanted: str | None, prefer_
     return pool[0] if pool else None
 
 
+def voice_status_unstable(status: dict) -> bool:
+    """Status /status mentah dari VCClient menunjukkan CPU tidak sanggup mengejar chunk."""
+    perf = status.get("perf") or {}
+    eng = status.get("engine") or {}
+    if int(perf.get("deadline_misses") or 0) > 0:
+        return True
+    if float(perf.get("input_dropped_ms") or 0.0) > 0.0:
+        return True
+    chunk_ms = float(eng.get("chunk_sec") or 0.0) * 1000.0
+    if chunk_ms <= 0.0:
+        return False
+    proc50 = float(perf.get("proc_ms_p50") or 0.0)
+    proc99 = float(perf.get("proc_ms_p99") or 0.0)
+    return (proc50 > 0.84 * chunk_ms
+            or (proc99 > 0.0 and proc99 > 0.96 * chunk_ms))
+
+
 def apply_voice_tuning(args) -> float:
     settings = http_json("GET", "/settings").get("settings", {})
     g = settings.get("global") or {}
@@ -312,31 +329,100 @@ def apply_voice_tuning(args) -> float:
     return chunk_target
 
 
-def stabilize_voice(chunk: float) -> tuple[dict, float]:
-    """Cek beberapa detik setelah mulai; turun ke chunk aman bila CPU sempat overrun."""
-    time.sleep(3.0)
-    status = http_json("GET", "/status")
-    perf = status.get("perf") or {}
-    misses = int(perf.get("deadline_misses") or 0)
-    dropped = float(perf.get("input_dropped_ms") or 0)
-    blocks = int(perf.get("blocks") or 0)
-    if chunk > VOICE_CHUNK_SAFE and blocks and (misses > 0 or dropped > 0):
-        log(f"[VoiceLive] CPU belum stabil (overrun {misses}, drop {dropped:.0f} ms); "
-            f"turun ke chunk {VOICE_CHUNK_SAFE * 1000:.0f} ms")
-        http_json("PATCH", "/settings?wait_ms=8000", {"model": {"chunk_sec": VOICE_CHUNK_SAFE}})
-        chunk = VOICE_CHUNK_SAFE
-        time.sleep(3.5)
-        status = http_json("GET", "/status")
-    return status, chunk
-
-
 def ensure_voice(args) -> dict:
     server_pid = ensure_server()
     model_id = ensure_model(args)
 
+    status = http_json("GET", "/status")
+    if status.get("state") == "loading":
+        wait_until = time.time() + 60.0
+        while status.get("state") == "loading" and time.time() < wait_until:
+            time.sleep(0.25)
+            status = http_json("GET", "/status")
+
     settings = http_json("GET", "/settings").get("settings", {})
-    current_backend = (settings.get("global") or {}).get("backend")
+    g_settings = settings.get("global") or {}
+    m_settings = settings.get("model") or {}
+    current_backend = g_settings.get("backend")
     wanted_backend = args.backend or current_backend or "cpu"
+    target_chunk = round(float(
+        m_settings.get("chunk_sec") or args.voice_chunk
+        if args.no_tune else args.voice_chunk
+    ), 2)
+    target_threads = args.voice_threads or min(8, max(4, (os.cpu_count() or 4) // 2))
+
+    state = status.get("state")
+    pre_error = str(status.get("last_error") or "")
+    if (wanted_backend == "directml" and state == "error"
+            and ("out of memory" in pre_error.lower() or "oom" in pre_error.lower())):
+        log(f"[VoiceLive] DirectML sebelumnya gagal ({pre_error}); memakai CPU.")
+        wanted_backend = "cpu"
+
+    devices = http_json("GET", "/audio/devices").get("devices", [])
+    mic = pick_device(devices, "input", args.mic, prefer_cable=False)
+    out = pick_device(devices, "output", args.out, prefer_cable=True)
+    if not mic or not out:
+        raise RuntimeError("Perangkat audio input/output tidak ditemukan.")
+
+    def _route_payload() -> dict:
+        return {
+            "input": "mic",
+            "output": "speaker",
+            "input_device": mic["id"],
+            "output_device": out["id"],
+        }
+
+    def _summary(st: dict, final_chunk: float) -> dict:
+        engine = st.get("engine") or {}
+        perf = st.get("perf") or {}
+        actual = engine.get("backend") or wanted_backend
+        latency_ms = float(engine.get("latency_sec") or 0) * 1000
+        proc_ms = float(perf.get("proc_ms_p50") or 0)
+        total_ms = estimate_total_ms(st)
+        log(f"[VoiceLive] SIAP - suara langsung diubah, "
+            f"latensi total ~{total_ms:.0f} ms (proses {proc_ms:.0f} ms/chunk {final_chunk * 1000:.0f} ms)")
+        cable = "cable input" in (out.get("name") or "").lower()
+        if not cable:
+            log("  Catatan: VB-Audio Cable belum terpasang; output ke speaker.")
+            log("  Untuk live di Kinalive, pasang VB-Cable agar audio bisa diambil dari CABLE Output.")
+        else:
+            log("  Output ke CABLE Input; di tab Live Kinalive pilih perangkat audio CABLE Output.")
+        return {"model": model_id, "backend": actual, "mic": mic["name"],
+                "out": out["name"], "cable": cable, "server_pid": server_pid,
+                "chunk_sec": final_chunk, "engine_ms": latency_ms, "total_ms": total_ms}
+
+    engine = status.get("engine") or {}
+    actual_backend = engine.get("backend") or current_backend
+    if state == "running":
+        cur_chunk = float(engine.get("chunk_sec") or m_settings.get("chunk_sec") or 0.0)
+        cur_threads = int(g_settings.get("threads") or 0)
+        same_config = (
+            actual_backend == wanted_backend
+            and (args.no_tune or (
+                abs(cur_chunk - target_chunk) <= 1e-4 and cur_threads == target_threads))
+        )
+        if same_config:
+            log("[VoiceLive] konversi sudah berjalan dengan setelan yang sama; tidak diubah.")
+            route = status.get("route") or {}
+            if (str(route.get("input_device")) != str(mic.get("id"))
+                    or str(route.get("output_device")) != str(out.get("id"))):
+                http_json("PUT", "/route?wait_ms=5000", _route_payload())
+                log(f"[VoiceLive] rute langsung: {mic['name']}  ->  {out['name']}")
+            return _summary(status, round(cur_chunk or target_chunk, 2))
+        log("[VoiceLive] konversi berjalan dengan setelan berbeda; "
+            "mulai ulang agar perubahan berlaku tanpa PATCH saat live.")
+        try:
+            http_json("POST", "/stop?wait_ms=3000", {}, timeout=10)
+        except Exception as exc:
+            log(f"[VoiceLive] peringatan stop konversi lama: {exc}")
+        wait_until = time.time() + 6.0
+        while time.time() < wait_until:
+            time.sleep(0.25)
+            status = http_json("GET", "/status")
+            if status.get("state") not in ("running", "loading"):
+                break
+        state = status.get("state")
+
     if current_backend != wanted_backend:
         http_json("PATCH", "/settings?wait_ms=3000", {"global": {"backend": wanted_backend}})
         current_backend = wanted_backend
@@ -344,17 +430,7 @@ def ensure_voice(args) -> dict:
 
     chunk = apply_voice_tuning(args)
 
-    devices = http_json("GET", "/audio/devices").get("devices", [])
-    mic = pick_device(devices, "input", args.mic, prefer_cable=False)
-    out = pick_device(devices, "output", args.out, prefer_cable=True)
-    if not mic or not out:
-        raise RuntimeError("Perangkat audio input/output tidak ditemukan.")
-    http_json("PUT", "/route?wait_ms=5000", {
-        "input": "mic",
-        "output": "speaker",
-        "input_device": mic["id"],
-        "output_device": out["id"],
-    })
+    http_json("PUT", "/route?wait_ms=5000", _route_payload())
     log(f"[VoiceLive] rute langsung: {mic['name']}  ->  {out['name']}")
 
     status = http_json("GET", "/status")
@@ -375,37 +451,15 @@ def ensure_voice(args) -> dict:
             st = http_json("GET", "/status")
         return st, None
 
-    state = status.get("state")
-    actual_backend = ((status.get("engine") or {}).get("backend")
-                      or current_backend)
-    if state == "running" and wanted_backend and actual_backend != wanted_backend:
-        log(f"[VoiceLive] konversi berjalan dengan backend {actual_backend}; "
-            f"mulai ulang dengan {wanted_backend}")
-        try:
-            http_json("POST", "/stop?wait_ms=3000", {}, timeout=10)
-        except Exception as exc:
-            log(f"[VoiceLive] peringatan stop backend lama: {exc}")
+    def _wait_stopped() -> dict:
         wait_until = time.time() + 6.0
+        st = status
         while time.time() < wait_until:
             time.sleep(0.25)
-            status = http_json("GET", "/status")
-            if status.get("state") not in ("running", "loading"):
+            st = http_json("GET", "/status")
+            if st.get("state") not in ("running", "loading"):
                 break
-        state = status.get("state")
-    elif state == "loading":
-        wait_until = time.time() + 60.0
-        while status.get("state") == "loading" and time.time() < wait_until:
-            time.sleep(0.25)
-            status = http_json("GET", "/status")
-        state = status.get("state")
-        actual_backend = ((status.get("engine") or {}).get("backend")
-                          or current_backend)
-
-    pre_error = str(status.get("last_error") or "")
-    if (wanted_backend == "directml" and state == "error"
-            and ("out of memory" in pre_error.lower() or "oom" in pre_error.lower())):
-        log(f"[VoiceLive] DirectML sebelumnya gagal ({pre_error}); memakai CPU.")
-        wanted_backend = "cpu"
+        return st
 
     if status.get("state") != "running":
         status, err = _start_with_backend(wanted_backend)
@@ -420,26 +474,28 @@ def ensure_voice(args) -> dict:
             if status is None or status.get("state") != "running":
                 raise RuntimeError(f"VoiceLive gagal mulai: state={status.get('state') if status else None} "
                                    f"error={status.get('last_error') if status else err}")
-        if not args.no_tune:
-            status, chunk = stabilize_voice(chunk)
+        if not args.no_tune and chunk < VOICE_CHUNK_SAFE - 1e-4:
+            time.sleep(2.5)
+            check = http_json("GET", "/status")
+            if check.get("state") == "running" and voice_status_unstable(check):
+                log(f"[VoiceLive] CPU belum stabil pada chunk {chunk * 1000:.0f} ms; "
+                    f"mulai ulang sekali dengan chunk {VOICE_CHUNK_SAFE * 1000:.0f} ms agar suara mulus.")
+                try:
+                    http_json("POST", "/stop?wait_ms=3000", {}, timeout=10)
+                except Exception as exc:
+                    log(f"[VoiceLive] peringatan stop saat stabilisasi: {exc}")
+                status = _wait_stopped()
+                http_json("PATCH", "/settings?wait_ms=8000",
+                          {"model": {"chunk_sec": VOICE_CHUNK_SAFE}})
+                chunk = VOICE_CHUNK_SAFE
+                status, err = _start_with_backend(wanted_backend)
+                if err is not None or status is None or status.get("state") != "running":
+                    reason = err if err is not None else f"state={status.get('state') if status else None} " \
+                                                         f"error={status.get('last_error') if status else '?'}"
+                    raise RuntimeError(f"VoiceLive gagal mulai ulang pada chunk 80 ms: {reason}")
 
-    engine = status.get("engine") or {}
-    perf = status.get("perf") or {}
-    actual_backend = engine.get("backend") or wanted_backend
-    latency_ms = float(engine.get("latency_sec") or 0) * 1000
-    proc_ms = float(perf.get("proc_ms_p50") or 0)
-    total_ms = estimate_total_ms(status)
-    log(f"[VoiceLive] SIAP - suara langsung diubah, "
-        f"latensi total ~{total_ms:.0f} ms (proses {proc_ms:.0f} ms/chunk {chunk * 1000:.0f} ms)")
-    cable = "cable input" in (out.get("name") or "").lower()
-    if not cable:
-        log("  Catatan: VB-Audio Cable belum terpasang; output ke speaker.")
-        log("  Untuk live di Kinalive, pasang VB-Cable agar audio bisa diambil dari CABLE Output.")
-    else:
-        log("  Output ke CABLE Input; di tab Live Kinalive pilih perangkat audio CABLE Output.")
-    return {"model": model_id, "backend": actual_backend, "mic": mic["name"],
-            "out": out["name"], "cable": cable, "server_pid": server_pid,
-            "chunk_sec": chunk, "engine_ms": latency_ms, "total_ms": total_ms}
+    actual_chunk = float((status.get("engine") or {}).get("chunk_sec") or chunk)
+    return _summary(status, round(actual_chunk, 2))
 
 
 def write_face_settings(args) -> None:
@@ -661,8 +717,9 @@ def main() -> int:
     p_start.add_argument("--out", default=None, help="kata kunci nama output (default: CABLE Input, lalu speaker)")
     p_start.add_argument("--face-det", type=int, choices=[160, 320, 640], default=320,
                          help="ukuran deteksi wajah FaceLive (320 = cepat)")
-    p_start.add_argument("--voice-chunk", type=float, default=VOICE_CHUNK_FAST,
-                         help="panjang chunk RVC dalam detik (default 0.06; turun otomatis ke 0.08 bila CPU sibuk)")
+    p_start.add_argument("--voice-chunk", type=float, default=VOICE_CHUNK_SAFE,
+                         help="panjang chunk RVC dalam detik (default 0.08 aman; 0.06 lebih cepat "
+                              "tetapi hanya bila CPU longgar, otomatis naik ke 0.08 bila kewalahan)")
     p_start.add_argument("--voice-threads", type=int, default=0,
                          help="thread CPU untuk RVC (default 0 = otomatis, 8 di mesin ini)")
     p_start.add_argument("--no-tune", action="store_true",

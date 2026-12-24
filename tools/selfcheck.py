@@ -176,10 +176,18 @@ def t_app():
     check("DirectML OOM/error fallback otomatis ke CPU",
           "fallback ke CPU" in realtime and "out of memory" in realtime
           and "VoiceLive gagal mulai" in realtime and "_start_with_backend" in realtime)
-    check("chunk suara adaptif saat CPU sibuk + UI memakai poll_status",
-          "def next_voice_chunk" in voice and "def poll_status" in voice
-          and "adapted_chunk_ms" in voice and "poll_status()" in app
-          and "adapted_chunk_ms" in app)
+    check("chunk suara default aman 80 ms + migrasi setelan 60 ms lama",
+          '"voice_chunk_ms": 80' in app and "settings_version" in app
+          and '"settings_version": 2' in app and '(80, " (disarankan)")' in app)
+    check("watchdog suara restart bersih sekali ke 80 ms tanpa PATCH live",
+          "def next_voice_chunk" in voice and "VOICE_CHUNK_SAFE = 0.08" in voice
+          and "def _restart_with_chunk" in voice and "memulai ulang sekali" in voice
+          and 'http_json("PATCH"' not in voice
+          and "poll_status()" in app and "adapted_chunk_ms" in app)
+    check("stabilisasi startup 60 ms -> restart 80 ms + mulai ulang bersih saat setelan berubah",
+          "def voice_status_unstable" in realtime and "mulai ulang sekali dengan chunk" in realtime
+          and "konversi berjalan dengan setelan berbeda" in realtime
+          and "default=VOICE_CHUNK_SAFE" in realtime)
     for rel in (
         "assets/local/models/pose/pose_landmarker_lite.task",
         "assets/local/models/face/face_landmarker.task",
@@ -196,7 +204,12 @@ def t_realtime():
     check("default tracking 33 ms", m.FACE_TRACK_MS == "33")
     check("capture wajah 640x480", m.FACE_CAPTURE_SIZE == [640, 480])
     check("chunk suara cepat 60 ms", abs(m.VOICE_CHUNK_FAST - 0.06) < 1e-9)
-    check("fallback chunk suara 80 ms", abs(m.VOICE_CHUNK_SAFE - 0.08) < 1e-9)
+    check("chunk suara aman 80 ms", abs(m.VOICE_CHUNK_SAFE - 0.08) < 1e-9)
+    check("deteksi CPU suara tidak sanggup mengejar chunk",
+          m.voice_status_unstable({"engine": {"chunk_sec": 0.06},
+                                   "perf": {"proc_ms_p50": 52.0}})
+          and not m.voice_status_unstable({"engine": {"chunk_sec": 0.08},
+                                           "perf": {"proc_ms_p50": 43.0}}))
     check("crossfade/SOLA 10 ms", m.VOICE_CROSSFADE == 0.01 and m.VOICE_SOLA == 0.01)
 
     status = {

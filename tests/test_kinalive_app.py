@@ -105,6 +105,9 @@ class AppTest(unittest.TestCase):
         self.assertTrue(w.hair_swap_cb.isChecked())
         self.assertEqual(w.hair_slider.value(), 100)
         self.assertTrue(w.enhance_cb.isChecked())
+        self.assertEqual(w.chunk_combo.currentData(), 80)
+        self.assertEqual(w.chunk_combo.itemData(0), 80)
+        self.assertEqual(w.chunk_combo.itemData(1), 60)
         # URL ber-key di disk disanitasi saat dimuat
         self.assertEqual(w.url_edit.text(), "rtmp://live.example.com")
         self.assertEqual(w.bitrate_spin.value(), 3456)
@@ -241,13 +244,45 @@ class AppTest(unittest.TestCase):
         self.assertIn("overrun 2", text)
         w._on_voice_status({
             "server": True, "state": "running", "model": "model", "backend": "cpu",
-            "chunk_ms": 70, "adapted_chunk_ms": 70, "proc_ms": 45, "total_ms": 160,
+            "chunk_ms": 80, "adapted_chunk_ms": 80, "proc_ms": 45, "total_ms": 160,
             "overruns": 0, "dropped_ms": 0,
             "input_device": "Mic", "output_device": "CABLE Input (VB-Audio)", "last_error": None,
         })
         text = w.voice_status_label.text()
-        self.assertIn("dinaikkan otomatis ke 70 ms", text)
+        self.assertIn("dinaikkan otomatis ke 80 ms", text)
+        self.assertEqual(w.chunk_combo.currentData(), 80)
+        w._on_voice_status({
+            "server": True, "state": "running", "model": "model", "backend": "cpu",
+            "chunk_ms": 80, "proc_ms": 70, "total_ms": 160, "overruns": 3, "dropped_ms": 20,
+            "overloaded": True,
+            "input_device": "Mic", "output_device": "CABLE Input (VB-Audio)", "last_error": None,
+        })
+        text = w.voice_status_label.text()
+        self.assertIn("CPU sibuk", text)
+        self.assertNotIn("Chunk dinaikkan otomatis bila perlu", text)
         w._voice_touched = False
+
+    def test_old_chunk_60_migrates_to_80_unless_saved_with_new_version(self):
+        self.settings_path.write_text(json.dumps({
+            "stream_url": "rtmp://live.example.com",
+            "voice_chunk_ms": 60,
+        }), encoding="utf-8")
+        w = self._make_window()
+        self.assertEqual(w.chunk_combo.currentData(), 80)
+        w._voice_touched = False
+        w.close()
+        saved = json.loads(self.settings_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["settings_version"], 2)
+        self.assertEqual(saved["voice_chunk_ms"], 80)
+
+        self.settings_path.write_text(json.dumps({
+            "stream_url": "rtmp://live.example.com",
+            "settings_version": 2,
+            "voice_chunk_ms": 60,
+        }), encoding="utf-8")
+        w2 = self._make_window()
+        self.assertEqual(w2.chunk_combo.currentData(), 60)
+        w2._voice_touched = False
 
     def test_preview_coalescing_keeps_only_latest_frame(self):
         w = self._make_window()

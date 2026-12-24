@@ -2,7 +2,7 @@
 rem ============================================================
 rem  Kinalive - Live Realtime (satu klik)
 rem    1. VoiceLive (VCClient headless) : mik -> suara diubah LANGSUNG
-rem       (RVC, chunk 60 ms) -> CABLE Input / speaker.
+rem       (RVC, chunk 80 ms aman) -> CABLE Input / speaker.
 rem    2. FaceLive  (Deep-Live-Cam)     : kamera -> tracking wajah tiap
 rem       33 ms + filter face swap realtime -> jendela Live Preview.
 rem    3. OBS Studio                    : capture + stream ke TikTok LIVE.
