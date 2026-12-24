@@ -114,8 +114,8 @@ Klik dua kali **`Mulai-LiveTikTok.cmd`**. Launcher memanggil `tools\kinalive_rea
 
 1. menyalakan server VoiceLive headless di `http://127.0.0.1:18888`;
 2. memilih/mengunduh model suara (atau mengunggah `.pth` dari `assets\local\voice\`);
-3. mengatur backend suara **CPU** (default; aman untuk RTX 2050 4 GB karena tidak rebutan VRAM dengan FaceLive DirectML) dan rute **mik → speaker / CABLE Input** langsung tanpa TTS/LLM;
-4. menyalakan konversi suara lalu membuka **FaceLive** (tracking + filter, Async swap, mirror, FPS overlay, deteksi 320) dan **OBS**.
+3. mengatur backend suara **CPU** (default; aman untuk RTX 2050 4 GB karena tidak rebutan VRAM dengan FaceLive DirectML), **tuning low-latency otomatis** (8 thread, chunk 60 ms, crossfade 10 ms → total ±165 ms; turun otomatis ke chunk 80 ms bila CPU sempat overrun), dan rute **mik → speaker / CABLE Input** langsung tanpa TTS/LLM;
+4. menyalakan konversi suara lalu membuka **FaceLive** (tracking tiap 50 ms + filter, Async swap, mirror, FPS overlay, deteksi 320) dan **OBS**.
 
 Tunggu ±30 detik agar jendela FaceLive siap (pemuatan model pertama). Cek status kapan saja:
 
@@ -129,6 +129,7 @@ Opsi berguna (bisa diteruskan lewat `Mulai-LiveTikTok.cmd --opsi`):
 - `--backend directml` — coba GPU untuk voice (fallback otomatis ke CPU bila gagal);
 - `--mic "Nama Mic"` / `--out "CABLE Input"` — pilih perangkat berdasarkan kata kunci;
 - `--import path\model.pth` — unggah model RVC tertentu;
+- `--voice-chunk 0.08` / `--voice-threads 8` / `--no-tune` — ubah tuning latensi suara (default: 0.06 s / 8 thread / otomatis);
 - `--no-obs`, `--no-face`, `--no-voice` — jalankan sebagian saja.
 
 Untuk berhenti: **`Berhenti-LiveRealtime.cmd`** (tambahkan `--all` untuk menutup OBS juga).
@@ -139,7 +140,7 @@ Untuk berhenti: **`Berhenti-LiveRealtime.cmd`** (tambahkan `--all` untuk menutup
 2. **Pilih kamera** (0).
 3. Opsional: **Petakan wajah** (multi-orang), **Mouth Mask**, **Forehead**.
 4. Klik **Langsung** → jendela **`Live Preview`** muncul. Ini output realtime-nya; biarkan terbuka (OBS akan capture jendela ini).
-5. Sudah aktif otomatis dari launcher: **Async swap** (swap di latar agar preview mulus), **mirror**, **color correction** (warna wajah menyatu), **Show FPS**, capture 640×480, deteksi `--det-size 320`. Tracking wajah (deteksi + landmark) berjalan tiap ±80 ms dan posisi wajah mengikuti tiap frame.
+5. Sudah aktif otomatis dari launcher: **Async swap** (swap di latar agar preview mulus), **mirror**, **color correction** (warna wajah menyatu), **Show FPS**, capture 640×480, deteksi `--det-size 320`. Tracking wajah (deteksi + landmark) berjalan tiap ±50 ms (`KINALIVE_FACE_TRACK_MS`), posisi wajah mengikuti tiap frame, dan antrean frame hanya 1 agar tidak menumpuk.
 
 Catatan performa: **jangan aktifkan Face Enhancer** (GFPGAN/GPEN) saat live. Kalau kamera mendukung, naikkan resolusi capture di **Live Settings** ke 720p (FPS bisa turun). Untuk wajah lebih tajam saat offline, enhancer boleh dipakai.
 
@@ -147,9 +148,9 @@ Catatan performa: **jangan aktifkan Face Enhancer** (GFPGAN/GPEN) saat live. Kal
 
 Launcher realtime sudah mengatur VoiceLive. Kalau ingin mengubah manual, buka UI-nya (`--open-ui`) atau klik `Mulai-VoiceLive.cmd`:
 
-1. **Advanced settings** → backend: **CPU** (default realtime, ±60 ms per chunk 80 ms) atau **DirectML** bila CPU sibuk.
+1. **Advanced settings** → backend: **CPU** (default realtime: 8 thread, chunk 60 ms, crossfade 10 ms, total ±165 ms) atau **DirectML** bila CPU sibuk.
 2. Pilih model `.pth` (RVC v2), input = **mikrofon asli**, output = **CABLE Input (VB-Audio Virtual Cable)** (atau speaker).
-3. Nyalakan tombol convert. Latensi engine ±60–200 ms.
+3. Nyalakan tombol convert. Bila ingin mengubah manual, pakai `--no-tune` agar launcher tidak menimpa setelan UI.
 
 Routing audio: pasang **VB-Audio Virtual Cable** — paketnya ada di `voicelive\drivers\VBCABLE_Driver_Pack46\`; klik kanan **`VBCABLE_Setup_x64.exe` → Run as administrator**, lalu restart PC. Setelah itu:
 - VoiceLive output → `CABLE Input`
@@ -178,7 +179,8 @@ Kalau belum mau pasang virtual cable: biarkan output ke **speaker** (default oto
 ### 7. Tips laptop ini (RTX 2050 4 GB)
 
 - Tutup aplikasi GPU lain sebelum live (Brave banyak tab, VTube Studio) — VRAM 4 GB cepat penuh.
-- Jalur realtime otomatis membagi beban: **suara di CPU** (latensi engine ±63 ms per chunk 80 ms) dan **FaceLive di GPU DirectML** — tidak rebutan VRAM.
+- Jalur realtime otomatis membagi beban: **suara di CPU** (8 thread, chunk 60 ms, proses ±40 ms → total ±165 ms) dan **FaceLive di GPU DirectML** — tidak rebutan VRAM.
+- Kalau CPU dipakai aplikasi lain dan suara sempat putus-putus, `status` menampilkan peringatan `overrun`; turunkan beban dengan `--voice-chunk 0.08` (launcher juga fallback otomatis saat start).
 - Di FaceLive: **jangan aktifkan Face Enhancer** (GFPGAN/GPEN) saat live; pilih resolusi capture 480p/720p; deteksi `--det-size 320` untuk lebih cepat.
 - Untuk hasil wajah lebih tajam saat offline (bukan live), Face Enhancer boleh dipakai.
 
@@ -195,7 +197,8 @@ Kalau belum mau pasang virtual cable: biarkan output ke **speaker** (default oto
 - **FaceLive error `ValueError: numpy.dtype size changed`** — wheel insightface prebuilt memuat cython face3d yang hanya cocok numpy 1.x; `facelive\venv\Lib\site-packages\insightface\app\__init__.py` sudah dipatch agar `mask_renderer` dilewati. Jika venv dibuat ulang, terapkan patch yang sama (atau install numpy 1.x tidak disarankan karena Deep-Live-Cam butuh numpy 2.x).
 - **VoiceLive tidak menemukan model bersama** — cek `%APPDATA%\vcclient\shared\` harus ada `hubert_base.pt` dan `rmvpe.pt`.
 - **Jalur live realtime (suara langsung, tanpa LLM/TTS)** — cek dengan `.venv\Scripts\python.exe tools\kinalive_realtime.py status`; log di `logs\vcclient-realtime.log` dan `logs\facelive-realtime.log`; hentikan lewat `Berhenti-LiveRealtime.cmd` (`--all` ikut menutup OBS).
-- **VoiceLive DirectML diam di "loading"** — default suara memakai **CPU** (sudah realtime ±60–70 ms). `--backend directml` hanya opsi; bila gagal, orkestrator kembali ke CPU otomatis.
+- **VoiceLive DirectML diam di "loading"** — default suara memakai **CPU** (sudah realtime: total ±165 ms). `--backend directml` hanya opsi; bila gagal, orkestrator kembali ke CPU otomatis.
+- **Ingin latensi suara lebih rendah / lebih aman** — tuning otomatis memakai 8 thread CPU, chunk 60 ms, crossfade 10 ms, dan turun ke chunk 80 ms bila CPU overrun saat start. Setelan manual: `--voice-chunk 0.07` (lebih aman) atau `--voice-threads 8`; `--no-tune` memakai setelan UI apa adanya. Patch lokal FaceLive (`facelive/modules/ui.py`): interval tracking `KINALIVE_FACE_TRACK_MS` (default 50 ms) dan antrean frame 1 — jika FaceLive diinstal ulang, terapkan patch yang sama.
 - **Model suara belum ada** — orkestrator mengunduh contoh つくよみちゃん sekali saja; untuk model sendiri, taruh `.pth` di `assets\local\voice\` atau jalankan `Mulai-LiveTikTok.cmd --import path\model.pth`.
 - **`CABLE Input` tidak ditemukan** — pasang VB-Audio Virtual Cable (admin + restart); sementara itu output suara otomatis ke speaker dan OBS pakai Desktop Audio.
 - **Kesehatan sistem** — jalankan:

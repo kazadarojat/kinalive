@@ -43,13 +43,43 @@ STATE_FILE = ROOT / ".cache" / "realtime-state.json"
 VC_LOG = LOG_DIR / "vcclient-realtime.log"
 
 DEFAULT_SAMPLE = "tsukuyomi"
+VOICE_CHUNK_FAST = 0.06
+VOICE_CHUNK_SAFE = 0.08
+VOICE_CROSSFADE = 0.01
+VOICE_SOLA = 0.01
 CREATE_NO_WINDOW = 0x08000000
 CREATE_NEW_PROCESS_GROUP = 0x00000200
-CREATE_NEW_CONSOLE = 0x00000010
+LOG_MAX_BYTES = 2_000_000
 
 
 def log(msg: str = "") -> None:
     print(msg, flush=True)
+
+
+def open_log(path: Path):
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        if path.exists() and path.stat().st_size > LOG_MAX_BYTES:
+            path.replace(path.with_name(path.name + ".old"))
+    except OSError:
+        pass
+    return open(path, "ab")
+
+
+def estimate_total_ms(status: dict) -> float:
+    """Perkiraan latensi total setara tampilan VoiceLive (chunk + proses + crossfade + perangkat)."""
+    eng = status.get("engine") or {}
+    perf = status.get("perf") or {}
+    total = (
+        float(eng.get("chunk_sec") or 0) * 1000
+        + float(perf.get("proc_ms_p50") or 0)
+        + float(eng.get("latency_sec") or 0) * 1000
+        + float(perf.get("input_queue_ms") or 0)
+        + float(perf.get("output_queue_ms") or 0)
+        + float(perf.get("device_in_delay_ms") or 0)
+        + float(perf.get("device_out_delay_ms") or 0)
+    )
+    return total
 
 
 def http_json(method: str, path: str, body=None, timeout: float = 30.0, raw: bytes | None = None):
@@ -126,8 +156,7 @@ def ensure_server() -> int | None:
         return None
     if not VC_SERVER.exists():
         raise RuntimeError(f"vcclient-server.exe tidak ditemukan: {VC_SERVER}")
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    log_handle = open(VC_LOG, "ab")
+    log_handle = open_log(VC_LOG)
     cmd = [str(VC_SERVER), "--port", str(VC_PORT), "--no-log-file"]
     proc = subprocess.Popen(
         cmd,
@@ -137,6 +166,7 @@ def ensure_server() -> int | None:
         stderr=subprocess.STDOUT,
         creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
     )
+    log_handle.close()
     deadline = time.time() + 20
     while time.time() < deadline:
         if server_up():
@@ -252,6 +282,55 @@ def pick_device(devices: list[dict], direction: str, wanted: str | None, prefer_
     return pool[0] if pool else None
 
 
+def apply_voice_tuning(args) -> float:
+    settings = http_json("GET", "/settings").get("settings", {})
+    g = settings.get("global") or {}
+    m = settings.get("model") or {}
+    chunk_target = round(float(args.voice_chunk), 2)
+    if args.no_tune:
+        log("[VoiceLive] tuning latensi dilewati (--no-tune); memakai setelan UI saat ini")
+        return round(float(m.get("chunk_sec") or chunk_target), 2)
+
+    threads = args.voice_threads or min(8, max(4, (os.cpu_count() or 4) // 2))
+    gpatch = {}
+    if int(g.get("threads") or 0) != threads:
+        gpatch["threads"] = threads
+    if abs(float(g.get("crossfade_sec") or 0) - VOICE_CROSSFADE) > 1e-4:
+        gpatch["crossfade_sec"] = VOICE_CROSSFADE
+    if abs(float(g.get("sola_sec") or 0) - VOICE_SOLA) > 1e-4:
+        gpatch["sola_sec"] = VOICE_SOLA
+    mpatch = {}
+    if abs(float(m.get("chunk_sec") or 0) - chunk_target) > 1e-4:
+        mpatch["chunk_sec"] = chunk_target
+
+    if gpatch:
+        http_json("PATCH", "/settings?wait_ms=8000", {"global": gpatch})
+    if mpatch:
+        http_json("PATCH", "/settings?wait_ms=8000", {"model": mpatch})
+    if gpatch or mpatch:
+        log(f"[VoiceLive] tuning low-latency: chunk {chunk_target * 1000:.0f} ms, "
+            f"threads {threads}, crossfade {VOICE_CROSSFADE * 1000:.0f} ms")
+    return chunk_target
+
+
+def stabilize_voice(chunk: float) -> tuple[dict, float]:
+    """Cek beberapa detik setelah mulai; turun ke chunk aman bila CPU sempat overrun."""
+    time.sleep(3.0)
+    status = http_json("GET", "/status")
+    perf = status.get("perf") or {}
+    misses = int(perf.get("deadline_misses") or 0)
+    dropped = float(perf.get("input_dropped_ms") or 0)
+    blocks = int(perf.get("blocks") or 0)
+    if chunk > VOICE_CHUNK_SAFE and blocks and (misses > 0 or dropped > 0):
+        log(f"[VoiceLive] CPU belum stabil (overrun {misses}, drop {dropped:.0f} ms); "
+            f"turun ke chunk {VOICE_CHUNK_SAFE * 1000:.0f} ms")
+        http_json("PATCH", "/settings?wait_ms=8000", {"model": {"chunk_sec": VOICE_CHUNK_SAFE}})
+        chunk = VOICE_CHUNK_SAFE
+        time.sleep(3.5)
+        status = http_json("GET", "/status")
+    return status, chunk
+
+
 def ensure_voice(args) -> dict:
     server_pid = ensure_server()
     model_id = ensure_model(args)
@@ -262,6 +341,8 @@ def ensure_voice(args) -> dict:
     if current_backend != wanted_backend:
         http_json("PATCH", "/settings?wait_ms=3000", {"global": {"backend": wanted_backend}})
     log(f"[VoiceLive] backend: {wanted_backend}")
+
+    chunk = apply_voice_tuning(args)
 
     devices = http_json("GET", "/audio/devices").get("devices", [])
     mic = pick_device(devices, "input", args.mic, prefer_cable=False)
@@ -296,11 +377,16 @@ def ensure_voice(args) -> dict:
         if status.get("state") != "running":
             raise RuntimeError(f"VoiceLive gagal mulai: state={status.get('state')} "
                                f"error={status.get('last_error')}")
+        if not args.no_tune:
+            status, chunk = stabilize_voice(chunk)
 
     engine = status.get("engine") or {}
+    perf = status.get("perf") or {}
     latency_ms = float(engine.get("latency_sec") or 0) * 1000
+    proc_ms = float(perf.get("proc_ms_p50") or 0)
+    total_ms = estimate_total_ms(status)
     log(f"[VoiceLive] SIAP - suara langsung diubah (tanpa LLM/TTS), "
-        f"latensi engine ~{latency_ms:.0f} ms")
+        f"latensi total ~{total_ms:.0f} ms (proses {proc_ms:.0f} ms/chunk {chunk * 1000:.0f} ms)")
     cable = "cable input" in (out.get("name") or "").lower()
     if not cable:
         log("  Catatan: VB-Audio Cable belum terpasang; output ke speaker.")
@@ -308,7 +394,8 @@ def ensure_voice(args) -> dict:
     else:
         log("  Output ke CABLE Input; di OBS pakai Audio Input Capture: CABLE Output.")
     return {"model": model_id, "backend": wanted_backend, "mic": mic["name"],
-            "out": out["name"], "cable": cable, "server_pid": server_pid}
+            "out": out["name"], "cable": cable, "server_pid": server_pid,
+            "chunk_sec": chunk, "engine_ms": latency_ms, "total_ms": total_ms}
 
 
 def write_face_settings(args) -> None:
@@ -356,6 +443,7 @@ def ensure_face(args, state: dict) -> int | None:
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
     env["PATH"] = f"{FFMPEG_BIN};{FACE_DIR};" + env.get("PATH", "")
+    env.setdefault("KINALIVE_FACE_TRACK_MS", "50")
     cmd = [
         str(FACE_PY), "run.py",
         "--execution-provider", "dml",
@@ -364,9 +452,8 @@ def ensure_face(args, state: dict) -> int | None:
         "--live-mirror",
         "--det-size", str(args.face_det),
     ]
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
     face_log = LOG_DIR / "facelive-realtime.log"
-    log_handle = open(face_log, "ab")
+    log_handle = open_log(face_log)
     proc = subprocess.Popen(
         cmd,
         cwd=str(FACE_DIR),
@@ -376,7 +463,9 @@ def ensure_face(args, state: dict) -> int | None:
         stderr=subprocess.STDOUT,
         creationflags=CREATE_NEW_PROCESS_GROUP,
     )
-    log(f"[FaceLive] dibuka (PID {proc.pid}) - tracking + filter face swap, Async swap aktif, det {args.face_det}")
+    log_handle.close()
+    log(f"[FaceLive] dibuka (PID {proc.pid}) - tracking tiap {env['KINALIVE_FACE_TRACK_MS']} ms + "
+        f"filter face swap, Async swap, mirror, FPS, det {args.face_det}")
     log(f"  Log: {face_log}")
     if FACE_FACE.exists():
         log(f"  Wajah referensi: {FACE_FACE}")
@@ -420,16 +509,19 @@ def cmd_start(args) -> int:
     if args.open_ui and not args.no_voice:
         webbrowser.open(f"http://127.0.0.1:{VC_PORT}/")
     log()
-    log("Alur realtime aktif (TANPA LLM/TTS):")
-    log("  Mic -> VoiceLive -> speaker/CABLE   |   Kamera -> FaceLive (tracking+filter) -> OBS -> TikTok")
+    log("== Live Realtime siap (TANPA LLM/TTS) ==")
+    log("  Suara : Mic -> VoiceLive (RVC) -> CABLE Input / speaker")
+    log("  Wajah : Kamera -> FaceLive (tracking + filter) -> Live Preview -> OBS")
     if not args.no_voice:
         v = state.get("voice") or {}
-        log(f"  Suara : {v.get('mic', '?')} -> {v.get('model', '?')} -> {v.get('out', '?')} [{v.get('backend', '?')}]")
+        log(f"  Suara : {v.get('mic', '?')} -> {v.get('model', '?')} -> {v.get('out', '?')} "
+            f"[{v.get('backend', '?')}]  ~{v.get('total_ms', 0):.0f} ms")
     if not args.no_face and state.get("face_pid"):
-        log("  Wajah : FaceLive - pilih wajah + kamera, klik 'Langsung'; FPS tampil di kiri atas.")
+        log("  Wajah : pilih wajah + kamera di FaceLive, klik 'Langsung'; cek FPS di Live Preview.")
     if not args.no_obs and state.get("obs_pid"):
-        log("  OBS   : Window Capture = jendela 'Live Preview'; Audio = CABLE Output / Desktop Audio.")
-    log("Cek kapan saja: .venv\\Scripts\\python.exe tools\\kinalive_realtime.py status")
+        log("  OBS   : Window Capture = 'Live Preview'; Audio = CABLE Output / Desktop Audio.")
+    log("  Cek   : .venv\\Scripts\\python.exe tools\\kinalive_realtime.py status")
+    log("  Stop  : Berhenti-LiveRealtime.cmd [--all]")
     return 0
 
 
@@ -446,8 +538,16 @@ def cmd_status(_args) -> int:
         print(f"VoiceLive: state={st.get('state')}  model={models.get('selected')}  "
               f"backend={(eng.get('backend') if eng else None)}")
         if eng:
-            print(f"  latensi engine ~{float(eng.get('latency_sec') or 0) * 1000:.0f} ms, "
-                  f"proc p50={perf.get('proc_ms_p50', 0):.1f} ms, p99={perf.get('proc_ms_p99', 0):.1f} ms")
+            total = estimate_total_ms(st)
+            print(f"  latensi total ~{total:.0f} ms (chunk {float(eng.get('chunk_sec') or 0) * 1000:.0f} ms, "
+                  f"proses p50={perf.get('proc_ms_p50', 0):.1f} ms, p99={perf.get('proc_ms_p99', 0):.1f} ms)")
+            misses = int(perf.get("deadline_misses") or 0)
+            dropped = float(perf.get("input_dropped_ms") or 0)
+            if misses or dropped:
+                print(f"  peringatan: overrun={misses}, input_drop={dropped:.0f} ms "
+                      f"(coba --voice-chunk 0.08 bila sering)")
+            extra = f"device in={perf.get('device_in_delay_ms', 0):.0f} ms, out={perf.get('device_out_delay_ms', 0):.0f} ms"
+            print(f"  antrean/tempo: in={perf.get('input_queue_ms', 0):.0f} ms, out={perf.get('output_queue_ms', 0):.0f} ms, {extra}")
         route = st.get("route") or {}
         print(f"  rute: {route.get('input')}={route.get('input_device')} -> {route.get('output')}={route.get('output_device')}")
         print(f"  level: in={st.get('input_level_db')} dB  out={st.get('output_level_db')} dB")
@@ -467,6 +567,7 @@ def cmd_stop(args) -> int:
         except Exception as exc:
             print("VoiceLive: gagal stop:", exc)
     state = load_state()
+    stopped_vc = False
     for key, label in (("face_pid", "FaceLive"), ("obs_pid", "OBS"), ("vc_pid", "Server VoiceLive")):
         pid = state.get(key)
         if pid and pid_alive(pid) and (key != "obs_pid" or args.all):
@@ -475,19 +576,32 @@ def cmd_stop(args) -> int:
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print(f"{label}: dihentikan (PID {pid}).")
             state[key] = None
+            if key == "vc_pid":
+                stopped_vc = True
+    if server_up() or (os.name == "nt" and not stopped_vc):
+        # Server headless yatim (mis. dimulai dari perintah models) tetap dibersihkan.
+        subprocess.run(["taskkill", "/IM", "vcclient-server.exe", "/T", "/F"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if server_up():
+            print("Server VoiceLive: dimatikan paksa.")
     save_state(state)
     return 0
 
 
 def cmd_models(_args) -> int:
-    ensure_server()
-    models = http_json("GET", "/models")
-    print("Terpasang:", [(m.get("id"), m.get("name")) for m in models.get("models", [])],
-          "selected=", models.get("selected"))
-    samples = http_json("GET", "/samples")
-    print("Contoh:")
-    for s in samples.get("samples", []):
-        print(f"  {s.get('id'):16s} {s.get('name')}  {(s.get('bytes') or 0) / 1e6:.0f} MB  state={s.get('state')}")
+    pid = ensure_server()
+    try:
+        models = http_json("GET", "/models")
+        print("Terpasang:", [(m.get("id"), m.get("name")) for m in models.get("models", [])],
+              "selected=", models.get("selected"))
+        samples = http_json("GET", "/samples")
+        print("Contoh:")
+        for s in samples.get("samples", []):
+            print(f"  {s.get('id'):16s} {s.get('name')}  {(s.get('bytes') or 0) / 1e6:.0f} MB  state={s.get('state')}")
+    finally:
+        if pid:
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return 0
 
 
@@ -505,6 +619,12 @@ def main() -> int:
     p_start.add_argument("--out", default=None, help="kata kunci nama output (default: CABLE Input, lalu speaker)")
     p_start.add_argument("--face-det", type=int, choices=[160, 320, 640], default=320,
                          help="ukuran deteksi wajah FaceLive (320 = cepat)")
+    p_start.add_argument("--voice-chunk", type=float, default=VOICE_CHUNK_FAST,
+                         help="panjang chunk RVC dalam detik (default 0.06; turun otomatis ke 0.08 bila CPU sibuk)")
+    p_start.add_argument("--voice-threads", type=int, default=0,
+                         help="thread CPU untuk RVC (default 0 = otomatis, 8 di mesin ini)")
+    p_start.add_argument("--no-tune", action="store_true",
+                         help="jangan ubah tuning low-latency VoiceLive; pakai setelan UI saat ini")
     p_start.add_argument("--no-voice", action="store_true")
     p_start.add_argument("--no-face", action="store_true")
     p_start.add_argument("--no-obs", action="store_true")
