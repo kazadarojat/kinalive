@@ -60,6 +60,7 @@ DEFAULT_SETTINGS = {
     "capture_width": 640,
     "capture_height": 480,
     "mirror": True,
+    "enhance": True,
     "face_swap": True,
     "face_path": str(DEFAULT_FACE) if DEFAULT_FACE.is_file() else "",
     "hair_swap": True,
@@ -257,6 +258,10 @@ class MainWindow(QMainWindow):
         for label, w, h in RESOLUTIONS:
             self.res_combo.addItem(label, (w, h))
         cam_row.addWidget(self.res_combo, 1)
+        self.enhance_cb = QCheckBox("Cahaya")
+        self.enhance_cb.setToolTip("Angkat bayangan gelap dan kurangi bising kamera sebelum tracking dan ganti wajah")
+        self.enhance_cb.toggled.connect(self._on_enhance_toggled)
+        cam_row.addWidget(self.enhance_cb)
         self.mirror_cb = QCheckBox("Cermin")
         self.mirror_cb.toggled.connect(self._on_mirror_toggled)
         cam_row.addWidget(self.mirror_cb)
@@ -580,6 +585,7 @@ class MainWindow(QMainWindow):
         idx = self.res_combo.findData(res)
         self.res_combo.setCurrentIndex(idx if idx >= 0 else 0)
         self.mirror_cb.setChecked(bool(s.get("mirror", True)))
+        self.enhance_cb.setChecked(bool(s.get("enhance", True)))
         self.reshape_cb.setChecked(bool(s.get("reshape_enabled", True)))
         self.waist_slider.setValue(int(np.clip(int(s.get("waist", 30)), 0, 100)))
         self.arms_slider.setValue(int(np.clip(int(s.get("arms", 15)), 0, 100)))
@@ -624,6 +630,7 @@ class MainWindow(QMainWindow):
                 "capture_width": int(res[0]),
                 "capture_height": int(res[1]),
                 "mirror": bool(self.mirror_cb.isChecked()),
+                "enhance": bool(self.enhance_cb.isChecked()),
                 "face_swap": bool(self.face_swap_cb.isChecked()),
                 "face_path": self._face_path,
                 "hair_swap": bool(self.hair_swap_cb.isChecked()),
@@ -745,6 +752,7 @@ class MainWindow(QMainWindow):
             "capture_width": int(res[0]),
             "capture_height": int(res[1]),
             "mirror": bool(self.mirror_cb.isChecked()),
+            "enhance": bool(self.enhance_cb.isChecked()),
             "face_swap": bool(self.face_swap_cb.isChecked()),
             "face_path": self._face_path,
             "face_gen": self._face_gen,
@@ -884,6 +892,9 @@ class MainWindow(QMainWindow):
             self._stop_live("Kamera berhenti; live dihentikan.")
 
     def _on_mirror_toggled(self, _checked: bool) -> None:
+        self._push_visual_config()
+
+    def _on_enhance_toggled(self, _checked: bool) -> None:
         self._push_visual_config()
 
     def _on_reshape_toggled(self, _checked: bool) -> None:

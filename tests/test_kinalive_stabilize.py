@@ -50,7 +50,9 @@ class FaceStabilizerTest(unittest.TestCase):
         angles = np.linspace(0.0, 2.0 * np.pi, 36, endpoint=False)
         oval = np.stack([130 + 55 * np.cos(angles), 125 + 65 * np.sin(angles)], axis=1)
         oval = oval.astype(np.float32) + np.array([offset + jitter, 0.0], dtype=np.float32)
-        return SimpleNamespace(bbox=bbox, kps=kps, det_score=1.0, oval=oval)
+        brows = np.array([(96, 88), (152, 88)], dtype=np.float32) + np.array(
+            [offset + jitter, 0.0], dtype=np.float32)
+        return SimpleNamespace(bbox=bbox, kps=kps, det_score=1.0, oval=oval, brows=brows)
 
     def test_jitter_is_reduced_and_motion_followed(self):
         stab = FaceStabilizer()
@@ -63,6 +65,7 @@ class FaceStabilizerTest(unittest.TestCase):
             out_x.append(float(result.kps[0, 0]))
         self.assertLess(float(np.std(out_x[10:])), float(np.std(raw_x)) * 0.5)
         self.assertEqual(result.oval.shape, (36, 2))
+        self.assertEqual(result.brows.shape, (2, 2))
 
         stab.reset()
         for i in range(25):
@@ -104,6 +107,17 @@ class BodyStabilizerTest(unittest.TestCase):
         reset = stab.update(self._pose(5.0), now=0.6)
         assert reset is not None
         self.assertAlmostEqual(float(reset.landmarks[11, 0]), 135.0, places=3)
+
+
+class LowLightTest(unittest.TestCase):
+    def test_dark_frame_brightened_and_bright_frame_untouched(self):
+        dark = np.full((60, 80, 3), (25, 20, 18), dtype=np.uint8)
+        out = visual.enhance_low_light(dark)
+        self.assertEqual(out.shape, dark.shape)
+        self.assertEqual(out.dtype, np.uint8)
+        self.assertGreater(float(out[..., 0].mean()), float(dark[..., 0].mean()) + 8.0)
+        bright = np.full((60, 80, 3), (220, 215, 210), dtype=np.uint8)
+        self.assertIs(visual.enhance_low_light(bright), bright)
 
 
 class CameraListTest(unittest.TestCase):

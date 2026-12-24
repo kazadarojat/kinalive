@@ -3,7 +3,7 @@
 Kinalive adalah satu aplikasi desktop untuk live realtime dengan **dua fitur inti**:
 
 1. **Live Voice Changer** — mikrofon diubah langsung dengan model RVC (VCClient/VoiceLive) tanpa perantara.
-2. **Live Face/Body Changer** — kamera diubah realtime: bentuk tubuh diubah (pinggang, lengan, paha/betis, panjang kaki), wajah diganti mengikuti gerakan, dan rambut depan/poni bisa diambil dari foto sumber, lalu langsung dikirim ke live.
+2. **Live Face/Body Changer** — kamera diubah realtime: bentuk tubuh diubah (pinggang, lengan, paha/betis, panjang kaki), wajah diganti mengikuti gerakan, dan warna/tekstur rambut depan menyesuaikan foto sumber, lalu langsung dikirim ke live.
 
 Tidak perlu OBS. Aplikasi punya pratinjau sendiri dan mengirim video + audio ke RTMP lewat FFmpeg.
 
@@ -20,6 +20,7 @@ Klik dua kali **`Mulai-Kinalive.cmd`**. Launcher menjalankan `tools\kinalive_app
 Saat pertama dibuka:
 
 - Kamera **tidak** menyala otomatis. Pilih kamera di daftar **Kamera** (mis. HD Webcam, VTubeStudioCam, OBS Virtual Camera), lalu tekan **Mulai Kamera**. Tombol **Segarkan** mencari ulang perangkat; pilihan disimpan berdasarkan nama sehingga tetap benar walau urutan kamera berubah.
+- **Cahaya** (aktif secara default) mencerahkan bayangan gelap dan mengurangi bising sebelum tracking dan face swap, sehingga wajah tetap jelas di ruangan redup; frame yang sudah terang dibiarkan apa adanya.
 - Model pose tubuh dimuat sekali (±1–2 detik).
 - Model wajah dimuat **di latar belakang** (±10–15 detik saat pertama kali karena InsightFace + model swap); pratinjau dan ubah bentuk tubuh sudah berjalan selama proses ini. Saat mulai ulang kamera di sesi yang sama, model sumber memakai cache dan jauh lebih cepat (<1 detik).
 
@@ -38,11 +39,11 @@ Saat pertama dibuka:
 - **Reset bentuk** — kembalikan semua slider ke 0.
 - **Ganti wajah realtime** — aktif/nonaktif face swap.
 - **Pilih foto...** dan **Pakai Kina** — pilih foto wajah sumber. Default `assets\local\face\kina_face.png`.
-- **Ubah rambut ikut foto (poni)** — tempelkan ponih/rambut depan dari foto sumber mengikuti gerakan wajah; aktif hanya saat face swap aktif.
-- **Kepekatan rambut** — slider 0–100% untuk mengatur kekuatan ponih yang ditempel.
+- **Ubah rambut ikut foto (poni)** — selaraskan warna dan tekstur ponih/rambut depan target mengikuti rambut foto sumber; aktif hanya saat face swap aktif.
+- **Kepekatan rambut** — slider 0–100% untuk mengatur kekuatan penyesuaian warna/tekstur rambut.
 - Status di bawah pratinjau menampilkan FPS, resolusi, status pose tubuh, waktu proses, dan status wajah.
 
-Cara kerja singkat: MediaPipe Pose Landmarker (33 titik + mask segmentasi) diukur menjadi sumbu tubuh dan radius; pose dihaluskan dengan filter One Euro lalu diinterpolasi antar frame agar tidak bergetar; medan perpindahan diterapkan dengan `cv2.remap` di grid 160 px. Wajah dilacak MediaPipe Face Landmarker 478 titik tiap ±33 ms, dihaluskan dengan FaceStabilizer (One Euro), lalu pusat iris (2 mata), ujung hidung, dan sudut mulut dipakai sebagai 5 titik alignment, ditambah 36 titik Face Oval untuk membatasi hasil swap tepat di kontur wajah dengan tepi lembut (tanpa halo). InSwapper berjalan async di DirectML, hanya memproses crop terbaru; sebelum hasil pertama siap, frame tidak ditempeli rambut dan status menunjukkan "menyiapkan swap...". Hasil swap diselaraskan warnanya dengan tone kulit target (lebih kuat di adegan gelap, statistik dirata-ratakan antar frame), dipertajam, dan diberi sedikit tekstur kamera asli. Untuk rambut, MediaPipe Hair Segmenter mengekstrak ponih dari foto sumber sekali saat foto dimuat; kulit terang dan area mata sumber dibuang, lalu ponih ditempel dengan transformasi 5 titik yang sama, warnanya dicocokkan dengan rambut target, dan memudar sebelum garis mata. Pelacakan wajah dan pose berjalan di CPU agar tidak berebut VRAM dengan swap GPU.
+Cara kerja singkat: sebelum tracking, `enhance_low_light` (adaptif, ±10 ms di 640x480) mengangkat bayangan pada kanal luminosity kamera dengan bilateral filter + gamma + CLAHE halus, tanpa menyentuh frame yang sudah terang. MediaPipe Pose Landmarker (33 titik + mask segmentasi) diukur menjadi sumbu tubuh dan radius; pose dihaluskan dengan filter One Euro lalu diinterpolasi antar frame agar tidak bergetar; medan perpindahan diterapkan dengan `cv2.remap` di grid 160 px. Wajah dilacak MediaPipe Face Landmarker 478 titik tiap ±33 ms (termasuk titik alis), dihaluskan dengan FaceStabilizer (One Euro), lalu pusat iris (2 mata), ujung hidung, dan sudut mulut dipakai sebagai 5 titik alignment, ditambah 36 titik Face Oval untuk membatasi hasil swap tepat di kontur wajah dengan tepi lembut (tanpa erode, sehingga tidak ada cincin kulit atau garis dagu ganda). InSwapper berjalan async di DirectML, hanya memproses crop terbaru; sebelum hasil pertama siap, frame tidak ditempeli rambut dan status menunjukkan "menyiapkan swap...". Hasil swap dihaluskan (bilateral pada luminance), diselaraskan warnanya dengan tone kulit target, dipertajam, tanpa mencampur grain kamera gelap; statistiknya dirata-ratakan antar frame agar tidak berkedip. Untuk rambut, MediaPipe Hair Segmenter mengekstrak ponih dari foto sumber sekali saat foto dimuat; kulit terang dan area mata sumber dibuang. Poni sumber tidak ditempel utuh (yang selalu tampak seperti wig); yang dipindahkan adalah warna, gradasi terang, dan detail helai ke piksel rambut gelap target di atas garis alis, sementara kulit, dahi, dan mata dibiarkan utuh. Pelacakan wajah dan pose berjalan di CPU agar tidak berebut VRAM dengan swap GPU.
 
 ### 2. Suara
 
@@ -100,7 +101,7 @@ Kesimpulan: jalur yang layak adalah **reshape tubuh 2D berbasis pose + segmentas
 - **Fullbody di sini adalah ubah bentuk 2D**, bukan penggantian tubuh generatif (difusi video). Latar, tas, atau benda dekat tubuh bisa ikut melengkung bila slider terlalu kuat. Gunakan gerakan tenang dan pastikan tubuh terlihat penuh.
 - Penggantian tubuh generatif realtime belum layak di 4 GB VRAM; model seperti Wan2.2-Animate butuh GPU besar dan berjalan offline.
 - Face swap membutuhkan foto dengan satu wajah jelas; hanya satu wajah yang dilacak. Pemuatan pertama InsightFace lambat (±10 detik) dan berjalan di latar belakang.
-- **Ubah rambut** memindahkan ponih/rambut depan dari foto sumber (bukan mengganti seluruh mahkota rambut). Hiasan kepala dan kerah baju di foto sumber dipotong lewat jendela elips di area dahi; kulit terang dan area mata sumber disaring agar tidak ikut tertempel. Warna/terang ponih dicocokkan dengan rambut target dan tepinya memudar sebelum garis mata. Hasil paling bersih bila warna rambut foto sumber mirip rambut asli; kurangi slider Kepekatan rambut atau matikan opsi rambut bila terlihat kurang cocok.
+- **Ubah rambut** menyesuaikan warna dan tekstur ponih/rambut depan target mengikuti rambut foto sumber (bukan mengganti seluruh mahkota rambut atau menempel potongan rambut). Hiasan kepala dan kerah baju di foto sumber dipotong lewat jendela elips di area dahi; kulit terang dan area mata sumber disaring. Penyesuaian hanya mengenai piksel rambut gelap di atas garis alis, sehingga kulit, dahi, dan mata tidak ikut berubah; pudar sebelum alis mencegah rambut menutupi mata. Hasil paling bersih bila warna rambut foto sumber mirip rambut asli; kurangi slider Kepekatan rambut atau matikan opsi rambut bila terlihat kurang cocok.
 - Audio live membutuhkan loopback virtual (VB-Cable). Tanpa itu, konversi suara hanya keluar ke speaker dan live harus tanpa audio.
 - Stream key tidak pernah ditulis ke disk; URL disimpan hanya skema + host.
 
@@ -125,7 +126,7 @@ Kinalive/
 ├─ tools/kinalive_stream.py    Streaming FFmpeg RTMP (video + audio dshow)
 ├─ tools/kinalive_realtime.py  Orkestrator suara/CLI (dipakai layanan suara)
 ├─ tools/selfcheck.py          Cek mandiri offline
-├─ tests/                      40 tes unit (tubuh, wajah, kontur, rambut, stabilizer, kamera, stream, UI offscreen)
+├─ tests/                      41 tes unit (tubuh, wajah, kontur, rambut, pencahayaan, stabilizer, kamera, stream, UI offscreen)
 ├─ assets/local/models/pose/   pose_landmarker_lite.task (diunduh otomatis, lokal)
 ├─ assets/local/models/face/   face_landmarker.task + hair_segmenter.tflite (diunduh otomatis, lokal)
 ├─ assets/local/face/          kina_face.png (foto wajah referensi, lokal)
@@ -161,7 +162,7 @@ python tools\selfcheck.py
 ## Pemecahan masalah
 
 - **Kamera tidak dapat dibuka** — tutup aplikasi lain yang memakai kamera, tekan **Segarkan** di daftar Kamera lalu pilih perangkat lain (mis. HD Webcam atau OBS Virtual Camera).
-- **Wajah tidak terdeteksi / swap tidak muncul** — pastikan pencahayaan cukup, hanya satu wajah, foto sumber jelas; tunggu log "Face swap siap; tracking + swap aktif".
+- **Wajah tidak terdeteksi / swap tidak muncul** — pastikan hanya satu wajah dan foto sumber jelas; aktifkan **Cahaya** bila ruangan gelap; tunggu log "Face swap siap; tracking + swap aktif". Bila wajah hasil swap terlihat pucat/kurang jelas, periksa pencahayaan dan posisi kamera.
 - **FPS rendah** — turunkan resolusi kamera ke 640x480, naikkan `KINALIVE_BODY_MS` (mis. 100) atau `KINALIVE_FACE_TRACK_MS` (mis. 80), tutup aplikasi berat.
 - **Live gagal karena perangkat audio** — VB-Cable belum terpasang atau nama perangkat berbeda; matikan "Sertakan audio" atau sesuaikan nama perangkat.
 - **FFmpeg tidak ditemukan** — pasang di `C:\ffmpeg\bin\ffmpeg.exe` atau atur env `KINALIVE_FFMPEG`.

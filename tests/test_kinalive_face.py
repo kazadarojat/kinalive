@@ -14,10 +14,10 @@ if str(ROOT / "tools") not in sys.path:
 
 from kinalive_face import (  # noqa: E402
     FACE_DIR, FACE_LANDMARKER_MODEL, HAIR_SEGMENTER_MODEL,
-    FaceSwapEngine, _EYE_A, _EYE_B, _EYE_IRIS_A, _EYE_IRIS_B, _FACE_OVAL,
-    _MOUTH_A, _MOUTH_B, _NOSE, _filter_hair_source_mask, _match_hair_tone,
-    clean_hair_mask, composite_face_contour, face_from_mesh, face_oval_alpha,
-    refine_face_swap, warp_hair_layer,
+    FaceSwapEngine, _BROWS_A, _BROWS_B, _EYE_A, _EYE_B, _EYE_IRIS_A, _EYE_IRIS_B,
+    _FACE_OVAL, _MOUTH_A, _MOUTH_B, _NOSE, _filter_hair_source_mask,
+    _match_hair_tone, clean_hair_mask, composite_face_contour, face_from_mesh,
+    face_oval_alpha, refine_face_swap, warp_hair_layer,
 )
 
 
@@ -62,6 +62,10 @@ class FaceMeshTest(unittest.TestCase):
         pts[_NOSE] = (160, 150)
         pts[_MOUTH_A] = (140, 200)
         pts[_MOUTH_B] = (180, 200)
+        pts[list(_BROWS_A)] = np.array([[100, 85], [115, 82], [130, 84], [140, 88], [110, 86],
+                                        [125, 83], [135, 85], [145, 89], [108, 87], [122, 84]])
+        pts[list(_BROWS_B)] = np.array([[190, 85], [205, 82], [220, 84], [230, 88], [200, 86],
+                                        [215, 83], [225, 85], [235, 89], [198, 87], [212, 84]])
         target = face_from_mesh(pts)
         self.assertIsNotNone(target)
         np.testing.assert_allclose(target.kps[0], (110, 100))
@@ -70,6 +74,9 @@ class FaceMeshTest(unittest.TestCase):
         self.assertEqual(target.oval.shape, (len(_FACE_OVAL), 2))
         np.testing.assert_allclose(target.oval[0], pts[_FACE_OVAL[0]])
         np.testing.assert_allclose(target.oval[-1], pts[_FACE_OVAL[-1]])
+        self.assertEqual(target.brows.shape, (2, 2))
+        np.testing.assert_allclose(target.brows[0], pts[list(_BROWS_A)].mean(axis=0))
+        np.testing.assert_allclose(target.brows[1], pts[list(_BROWS_B)].mean(axis=0))
 
     def test_face_from_mesh_rejects_degenerate(self):
         pts = np.full((468, 2), 160.0, dtype=np.float32)
@@ -144,6 +151,8 @@ class FaceContourTest(unittest.TestCase):
         self.assertEqual(float(alpha[2, 2]), 0.0)
         edge = alpha[18:34, 60]
         self.assertTrue(np.any((edge > 0.02) & (edge < 0.95)))
+        # Tepi asli kontur tetap tertutup (tanpa erode yang menyisakan cincin kulit).
+        self.assertGreater(float(alpha[60, 30]), 0.55)
         self.assertIsNone(face_oval_alpha((120, 120), SimpleNamespace(bbox=target.bbox, oval=None)))
 
     def test_composite_face_contour_keeps_outside_original(self):
@@ -190,20 +199,37 @@ class HairToneTest(unittest.TestCase):
         after = cv2.cvtColor(matched, cv2.COLOR_BGR2LAB).astype(np.float32)[..., 0].mean()
         self.assertLess(after, before * 0.5)
 
-    def test_warp_hair_layer_fades_below_eye_line(self):
-        frame = np.zeros((200, 200, 3), dtype=np.uint8)
-        frame[:82] = (120, 120, 120)
-        frame[82:] = (60, 30, 20)
+    def test_warp_hair_layer_tints_target_hair_and_preserves_skin(self):
+        img = np.zeros((100, 100, 3), dtype=np.uint8)
+        img[:, ::3] = (15, 10, 120)
+        img[:, 1::3] = (45, 35, 220)
+        img[:, 2::3] = (30, 25, 170)
+        mask = np.zeros((100, 100), dtype=np.uint8)
+        mask[15:] = 255
         hair = {
-            "image": np.full((40, 40, 3), (0, 0, 255), dtype=np.uint8),
-            "mask": np.full((40, 40), 255, dtype=np.uint8),
-            "kps": np.array([(10, 20), (30, 20), (20, 15), (12, 32), (28, 32)], dtype=np.float32),
+            "image": img, "mask": mask,
+            "kps": np.array([(30, 45), (70, 45), (50, 58), (32, 78), (68, 78)], dtype=np.float32),
         }
-        dst_kps = np.array([(88, 105), (112, 105), (100, 118), (91, 135), (109, 135)], dtype=np.float32)
-        target = SimpleNamespace(kps=dst_kps, bbox=np.array([70, 80, 130, 150], dtype=np.float32), oval=None)
+        frame = np.full((360, 360, 3), (190, 200, 220), dtype=np.uint8)
+        frame[:240] = (40, 35, 65)
+        frame[110:160, 100:260] = (90, 110, 185)  # poni terang berbeda dari rambut dasar
+        dst_kps = np.array([(130, 170), (230, 170), (180, 202), (134, 232), (226, 232)], dtype=np.float32)
+        target = SimpleNamespace(
+            kps=dst_kps,
+            bbox=np.array([100, 110, 260, 310], dtype=np.float32),
+            oval=None,
+            brows=np.array([(130, 150), (230, 150)], dtype=np.float32),
+        )
         out = warp_hair_layer(frame.copy(), hair, target, 1.0)
-        self.assertGreater(int(np.abs(out[99, 100].astype(int) - frame[99, 100].astype(int)).sum()), 0)
-        np.testing.assert_array_equal(out[115, 100], frame[115, 100])
+        self.assertEqual(out.shape, frame.shape)
+        # Poni di atas alis disesuaikan ke warna rambut target.
+        self.assertGreater(int(np.abs(out[135, 180].astype(int) - frame[135, 180].astype(int)).sum()), 10)
+        # Di bawah garis alis dan kulit tidak tersentuh sama sekali.
+        np.testing.assert_array_equal(out[152:240, 110:250], frame[152:240, 110:250])
+        np.testing.assert_array_equal(out[240:], frame[240:])
+        unchanged = warp_hair_layer(frame.copy(), hair, target, 0.0)
+        np.testing.assert_array_equal(unchanged, frame)
+        self.assertIs(warp_hair_layer(frame, None, target, 1.0), frame)
 
 
 class SwapEngineGatingTest(unittest.TestCase):
@@ -213,45 +239,52 @@ class SwapEngineGatingTest(unittest.TestCase):
 
         def swap(self, source, target, frame):
             if self.apply:
-                frame[30:90, 30:90] = (255, 0, 0)
+                frame[165:240, 110:250] = (180, 175, 170)
             return frame
+
+    @staticmethod
+    def _frame():
+        frame = np.zeros((360, 360, 3), dtype=np.uint8)
+        frame[:240] = (40, 35, 65)
+        frame[110:160, 100:260] = (90, 110, 185)
+        frame[240:] = (190, 200, 220)
+        return frame
 
     def _setup(self, apply: bool):
         engine = FaceSwapEngine()
         engine._source = object()
         engine._swapper = self._FakeSwapper(apply)
         engine._hair = {
-            "image": np.full((40, 40, 3), (0, 0, 255), dtype=np.uint8),
-            "mask": np.full((40, 40), 255, dtype=np.uint8),
-            "kps": np.array([(10, 20), (30, 20), (20, 15), (12, 32), (28, 32)], dtype=np.float32),
+            "image": np.full((100, 100, 3), (0, 0, 255), dtype=np.uint8),
+            "mask": np.full((100, 100), 255, dtype=np.uint8),
+            "kps": np.array([(30, 45), (70, 45), (50, 58), (32, 78), (68, 78)], dtype=np.float32),
         }
         target = SimpleNamespace(
-            kps=np.array([(40, 50), (60, 50), (50, 60), (42, 75), (58, 75)], dtype=np.float32),
-            bbox=np.array([30, 30, 90, 90], dtype=np.float32),
+            kps=np.array([(130, 170), (230, 170), (180, 202), (134, 232), (226, 232)], dtype=np.float32),
+            bbox=np.array([100, 110, 260, 310], dtype=np.float32),
             oval=None,
+            brows=np.array([(130, 150), (230, 150)], dtype=np.float32),
         )
         return engine, target
 
     def test_pending_swap_does_not_paste_hair(self):
         engine, target = self._setup(apply=False)
-        frame = np.zeros((120, 120, 3), dtype=np.uint8)
+        frame = self._frame()
         out = engine.swap(target, frame.copy(), hair=True)
         self.assertFalse(engine.last_swap_applied)
         np.testing.assert_array_equal(out, frame)
 
-    def test_applied_swap_pastes_hair_only_when_enabled(self):
+    def test_applied_swap_tints_hair_only_when_enabled(self):
         engine, target = self._setup(apply=True)
-        frame = np.zeros((120, 120, 3), dtype=np.uint8)
-        frame[:32] = (60, 60, 60)
-        frame[32:] = (180, 180, 180)
+        frame = self._frame()
         without_hair = engine.swap(target, frame.copy(), hair=False)
         self.assertTrue(engine.last_swap_applied)
-        swapped_px = without_hair[40, 50].astype(int)
-        self.assertGreater(int(swapped_px[0] - swapped_px[2]), 30)
         with_hair = engine.swap(target, frame.copy(), hair=True)
-        hair_px = with_hair[40, 50].astype(int)
-        self.assertLess(int(abs(hair_px[0] - hair_px[2])), 25)
-        np.testing.assert_array_equal(with_hair[50, 50], without_hair[50, 50])
+        # Poni di atas alis berubah saat hair=True, bukan saat hair=False.
+        np.testing.assert_array_equal(without_hair[135, 180], frame[135, 180])
+        self.assertGreater(int(np.abs(with_hair[135, 180].astype(int) - frame[135, 180].astype(int)).sum()), 10)
+        # Area wajah di bawah alis tetap sama seperti tanpa ubah rambut.
+        np.testing.assert_array_equal(with_hair[200, 180], without_hair[200, 180])
 
 
 class FaceAssetsTest(unittest.TestCase):

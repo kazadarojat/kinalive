@@ -143,9 +143,12 @@ def t_app():
           "last_swap_applied" in face and "face_tracked" in visual and "face_tracked" in app)
     check("ubah rambut: MediaPipe Hair Segmenter + warp 5 titik",
           "HairSegmenter" in face and "clean_hair_mask" in face and "warp_hair_layer" in face)
-    check("rambut buang kulit/mata sumber + cocok warna + pudar sebelum mata",
+    check("rambut buang kulit/mata sumber + cocok warna + pudar sebelum alis",
           "_filter_hair_source_mask" in face and "_match_hair_tone" in face
-          and "eye_y - 0.01 * fh" in face)
+          and "brow_y" in face and "wgt" in face)
+    check("pencahayaan low-light adaptif + toggle UI",
+          "enhance_low_light" in visual and "enhance_cb" in app
+          and 'cfg.get("enhance", True)' in visual)
     check("UI rambut + pipeline mengirim hair_swap/hair_strength",
           "hair_swap_cb" in app and "hair_slider" in app
           and "hair_swap" in visual and "hair_strength" in visual)

@@ -98,6 +98,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual(w.leg_length_slider.value(), 5)
         self.assertTrue(w.hair_swap_cb.isChecked())
         self.assertEqual(w.hair_slider.value(), 100)
+        self.assertTrue(w.enhance_cb.isChecked())
         # URL ber-key di disk disanitasi saat dimuat
         self.assertEqual(w.url_edit.text(), "rtmp://live.example.com")
         self.assertEqual(w.bitrate_spin.value(), 3456)
@@ -114,6 +115,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual(data["stream_url"], "rtmp://live.example.com")
         self.assertEqual(data["stream_size"], "720x1280")
         self.assertEqual(data["hair_swap"], True)
+        self.assertEqual(data["enhance"], True)
 
     def test_hair_settings_saved_and_hair_controls_follow_face_swap(self):
         w = self._make_window()
@@ -149,6 +151,10 @@ class AppTest(unittest.TestCase):
         self.assertEqual(dummy.configs[-1].get("waist"), 55)
         w.mirror_cb.setChecked(False)
         self.assertIs(dummy.configs[-1].get("mirror"), False)
+        w.enhance_cb.setChecked(False)
+        self.assertIs(dummy.configs[-1].get("enhance"), False)
+        w.enhance_cb.setChecked(True)
+        self.assertIs(dummy.configs[-1].get("enhance"), True)
         w._set_face_path(str(ROOT / "assets" / "local" / "face" / "kina_face.png"))
         self.assertTrue(dummy.configs[-1]["face_path"].endswith("kina_face.png"))
         self.assertGreaterEqual(dummy.configs[-1]["face_gen"], 1)

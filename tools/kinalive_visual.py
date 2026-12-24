@@ -28,6 +28,38 @@ FACE_LOSS_GRACE_S = 0.30
 STATS_INTERVAL_S = 0.25
 
 
+def enhance_low_light(frame: np.ndarray) -> np.ndarray:
+    """Angkat bayangan gelap dan kurangi bising sebelum tracking dan face swap.
+
+    Hanya bekerja pada kanal luminance agar cepat (~10-15 ms di 640x480) dan
+    adaptif: kamera yang sudah terang dibiarkan apa adanya.
+    """
+    if frame is None or frame.ndim != 3 or frame.shape[2] < 3 or frame.size == 0:
+        return frame
+    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+    lum = lab[..., 0]
+    sample = lum[::4, ::4]
+    dark = float(np.clip((140.0 - float(np.percentile(sample, 20))) / 90.0, 0.0, 1.0))
+    if dark <= 0.03:
+        return frame
+    gamma = 1.0 - 0.22 * dark
+    clip = 1.0 + 0.45 * dark
+    tone_lut = np.clip(((np.arange(256, dtype=np.float32) / 255.0) ** gamma) * 255.0,
+                       0.0, 255.0).astype(np.uint8)
+    l8 = cv2.bilateralFilter(lum, 5, 26, 5)
+    l8 = cv2.LUT(l8, tone_lut)
+    l8 = cv2.createCLAHE(clipLimit=clip, tileGridSize=(8, 8)).apply(l8)
+    lab[..., 0] = l8
+    sat_lut = np.clip(128.0 + (np.arange(256, dtype=np.float32) - 128.0) * (1.0 + 0.04 * dark),
+                      0.0, 255.0).astype(np.uint8)
+    lab[..., 1] = cv2.LUT(cv2.GaussianBlur(lab[..., 1], (3, 3), 0), sat_lut)
+    lab[..., 2] = cv2.LUT(cv2.GaussianBlur(lab[..., 2], (3, 3), 0), sat_lut)
+    out = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+    blur = cv2.GaussianBlur(out, (0, 0), 1.2)
+    k = 0.20 * dark
+    return cv2.addWeighted(out, 1.0 + k, blur, -k, 0.0)
+
+
 def _dshow_video_names() -> list[str]:
     """Daftar nama kamera DirectShow lewat ffmpeg (urutan = indeks OpenCV)."""
     if os.name != "nt":
@@ -264,6 +296,8 @@ class VisualPipeline:
 
                 if cfg.get("mirror", True):
                     frame = cv2.flip(frame, 1)
+                if cfg.get("enhance", True):
+                    frame = enhance_low_light(frame)
 
                 params = ReshapeParams(
                     waist=float(cfg.get("waist", 0)) / 100.0,

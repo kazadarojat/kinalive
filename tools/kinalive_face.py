@@ -50,6 +50,8 @@ _EYE_IRIS_B = (473, 474, 475, 476, 477)
 _NOSE = 4
 _MOUTH_A = 61
 _MOUTH_B = 291
+_BROWS_A = (70, 63, 105, 66, 107, 46, 53, 52, 65, 55)
+_BROWS_B = (300, 293, 334, 296, 336, 276, 283, 282, 295, 285)
 _FACE_OVAL = (
     10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288,
     397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
@@ -115,9 +117,15 @@ def face_from_mesh(landmarks_px: np.ndarray) -> SimpleNamespace | None:
     pad_y = max(4.0, 0.04 * (y2 - y1))
     bbox = np.array([x1 - pad_x, y1 - pad_y, x2 + pad_x, y2 + pad_y], dtype=np.float32)
     oval = None
+    brows = None
     if pts.shape[0] >= 455:
         oval = pts[list(_FACE_OVAL)].copy()
-    return SimpleNamespace(bbox=bbox, kps=kps, det_score=1.0, oval=oval)
+        if pts.shape[0] >= 337:
+            brows = np.stack([
+                pts[list(_BROWS_A)].mean(axis=0),
+                pts[list(_BROWS_B)].mean(axis=0),
+            ]).astype(np.float32)
+    return SimpleNamespace(bbox=bbox, kps=kps, det_score=1.0, oval=oval, brows=brows)
 
 
 class FaceTracker:
@@ -183,11 +191,13 @@ class FaceStabilizer:
         self._kps = OneEuroFilter(min_cutoff=1.3, beta=0.012)
         self._bbox = OneEuroFilter(min_cutoff=1.0, beta=0.006)
         self._oval = OneEuroFilter(min_cutoff=1.2, beta=0.010)
+        self._brows = OneEuroFilter(min_cutoff=1.2, beta=0.010)
 
     def reset(self) -> None:
         self._kps.reset()
         self._bbox.reset()
         self._oval.reset()
+        self._brows.reset()
 
     def update(self, target: Any, now: float | None = None) -> SimpleNamespace | None:
         if target is None:
@@ -201,11 +211,14 @@ class FaceStabilizer:
         bbox = self._bbox.filter(bbox_raw, t)
         oval_raw = getattr(target, "oval", None)
         oval = self._oval.filter(oval_raw, t) if oval_raw is not None else None
+        brows_raw = getattr(target, "brows", None)
+        brows = self._brows.filter(brows_raw, t) if brows_raw is not None else None
         return SimpleNamespace(
             bbox=bbox,
             kps=kps,
             det_score=getattr(target, "det_score", 1.0),
             oval=oval,
+            brows=brows,
         )
 
 
@@ -268,13 +281,14 @@ def clean_hair_mask(mask: np.ndarray, bbox: np.ndarray, kps: np.ndarray) -> np.n
     eye_y = float(points[0, 1] + points[1, 1]) * 0.5
     h, w = m.shape[:2]
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    cy = eye_y - 0.06 * fh
-    rx = 0.70 * fw
-    ry = 0.46 * fh
+    cy = eye_y - 0.18 * fh
+    rx = 0.52 * fw
+    ry = 0.28 * fh
     dist = np.sqrt(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2)
-    window = np.clip((1.0 - dist) / 0.40, 0.0, 1.0)
+    window = np.clip((1.0 - dist) / 0.35, 0.0, 1.0)
     window = window * window * (3.0 - 2.0 * window)
-    weighted = (m.astype(np.float32) * window).astype(np.uint8)
+    bottom = np.clip((eye_y - 0.02 * fh - yy) / max(1.0, 0.04 * fh), 0.0, 1.0)
+    weighted = (m.astype(np.float32) * window * bottom).astype(np.uint8)
     count, labels, stats, _ = cv2.connectedComponentsWithStats((weighted > 24).astype(np.uint8), 8)
     if count > 1:
         areas = stats[1:, cv2.CC_STAT_AREA].astype(np.float32)
@@ -429,54 +443,48 @@ def _match_hair_tone(warped: np.ndarray, warped_mask: np.ndarray, frame: np.ndar
     src_mean = src_vals.mean(axis=0)
     src_std = np.maximum(1.0, src_vals.std(axis=0))
     weights = (0.95, 1.0, 1.0)
+    rlim = ((0.45, 1.05), (0.25, 0.95), (0.25, 0.95))
     for ch, weight in enumerate(weights):
-        ratio = float(np.clip(dst_std[ch] / src_std[ch], 0.12, 1.45))
+        ratio = float(np.clip(dst_std[ch] / src_std[ch], *rlim[ch]))
         matched = (lab[..., ch] - src_mean[ch]) * ratio + dst_mean[ch]
         # Transformasikan seluruh ROI (termasuk piksel kulit di sela poni) supaya
         # tepi blur tidak membawa warna kulit sumber yang terang ke adegan gelap.
         lab[..., ch] = lab[..., ch] * (1.0 - weight) + matched * weight
+    hi = float(dst_mean[0] + 1.25 * dst_std[0])
+    lab[..., 0] = np.clip(lab[..., 0], 0.0, hi)
     return cv2.cvtColor(np.clip(lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
 
 
 def warp_hair_layer(frame: np.ndarray, hair: dict | None, target: Any,
                     strength: float = 1.0, state: dict | None = None) -> np.ndarray:
-    """Tempelkan rambut/poni sumber ke frame target mengikuti 5 titik wajah.
+    """Warnai dan beri tekstur rambut target mengikuti rambut foto sumber.
 
-    Bila target berupa objek hasil tracker (punya bbox), warna ponih dicocokkan
-    dengan rambut target dan ponih memudar sebelum garis mata agar tidak menutup
-    mata. target boleh langsung berupa array 5 titik untuk kompatibilitas.
+    Poni sumber tidak ditempel utuh (mudah terlihat seperti wig tipis);
+    yang dipindahkan adalah warna LAB, gradasi terang, dan detail helai
+    frekuensi tinggi ke piksel rambut gelap target. Kulit, dahi, dan mata
+    dibiarkan utuh karena gerbang luminans hanya meloloskan piksel gelap.
+    target berupa array 5 titik tetap didukung untuk kompatibilitas.
     """
     if frame is None or not hair or target is None:
         return frame
     strength = max(0.0, min(1.0, float(strength)))
     if strength <= 0.0:
         return frame
-    if isinstance(target, np.ndarray):
-        target_kps = target
-        bbox = None
-        eye_y = None
-        fh = 0.0
-    else:
-        target_kps = getattr(target, "kps", None)
-        bbox = getattr(target, "bbox", None)
-        eye_y = None
-        fh = 0.0
-        if bbox is not None and len(bbox) >= 4 and target_kps is not None:
-            kps_arr = np.asarray(target_kps, dtype=np.float32)
-            if kps_arr.shape[0] >= 2:
-                eye_y = float(kps_arr[0, 1] + kps_arr[1, 1]) * 0.5
-                fh = float(bbox[3] - bbox[1])
-    if target_kps is None:
-        return frame
+    img = hair.get("image")
+    mask = hair.get("mask")
     src_kps = np.asarray(hair.get("kps"), dtype=np.float32)
-    dst_kps = np.asarray(target_kps, dtype=np.float32)
-    if src_kps.shape != (5, 2) or dst_kps.shape != (5, 2):
+    if img is None or mask is None or src_kps.shape != (5, 2):
+        return frame
+    legacy = isinstance(target, np.ndarray)
+    if legacy:
+        dst_kps = np.asarray(target, dtype=np.float32)
+    else:
+        dst_kps = np.asarray(getattr(target, "kps", None), dtype=np.float32)
+    if dst_kps.shape != (5, 2):
         return frame
     matrix, _ = cv2.estimateAffinePartial2D(src_kps, dst_kps, method=cv2.LMEDS)
     if matrix is None or not np.all(np.isfinite(matrix)):
         return frame
-    img = hair["image"]
-    mask = hair["mask"]
     hs, ws = img.shape[:2]
     corners = np.array([[0, 0, 1], [ws, 0, 1], [ws, hs, 1], [0, hs, 1]], dtype=np.float32)
     mapped = corners @ matrix.T
@@ -493,22 +501,57 @@ def warp_hair_layer(frame: np.ndarray, hair: dict | None, target: Any,
     rw, rh = x2 - x1, y2 - y1
     warped = cv2.warpAffine(img, local, (rw, rh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     warped_mask = cv2.warpAffine(mask, local, (rw, rh), flags=cv2.INTER_LINEAR, borderValue=0)
-    warped = _match_hair_tone(warped, warped_mask, frame, bbox, state=state)
-    alpha = cv2.GaussianBlur(warped_mask, (5, 5), 0).astype(np.float32) / 255.0
-    alpha = np.clip(alpha * 1.04 * strength, 0.0, 1.0)
-    if eye_y is not None and fh > 4.0:
-        yy = np.arange(y1, y2, dtype=np.float32)[:, None] + 0.5
-        fade = np.clip((eye_y - 0.01 * fh - yy) / max(1.0, 0.06 * fh), 0.0, 1.0)
-        alpha = alpha * fade
-    alpha = alpha[..., None]
-    roi = frame[y1:y2, x1:x2].astype(np.float32)
-    blended = warped.astype(np.float32) * alpha + roi * (1.0 - alpha)
-    frame[y1:y2, x1:x2] = np.clip(blended, 0, 255).astype(np.uint8)
+    if legacy:
+        alpha = cv2.GaussianBlur(warped_mask, (5, 5), 0).astype(np.float32) / 255.0
+        alpha = np.clip(alpha * 1.04 * strength, 0.0, 1.0)[..., None]
+        roi = frame[y1:y2, x1:x2].astype(np.float32)
+        blended = warped.astype(np.float32) * alpha + roi * (1.0 - alpha)
+        frame[y1:y2, x1:x2] = np.clip(blended, 0, 255).astype(np.uint8)
+        return frame
+    bbox = getattr(target, "bbox", None)
+    if bbox is None or len(bbox) < 4:
+        return frame
+    bx1, by1, bx2, by2 = [float(v) for v in bbox[:4]]
+    fh = max(1.0, by2 - by1)
+    eye_y = float(dst_kps[0, 1] + dst_kps[1, 1]) * 0.5
+    brows_raw = getattr(target, "brows", None)
+    brow_y = eye_y - 0.10 * fh
+    if brows_raw is not None:
+        brows_arr = np.asarray(brows_raw, dtype=np.float32)
+        if brows_arr.ndim == 2 and brows_arr.shape[0] >= 1 and brows_arr.shape[1] >= 2:
+            brow_y = float(brows_arr[:, 1].min())
+    donor = _match_hair_tone(warped, warped_mask, frame, bbox, state=state)
+    roi = frame[y1:y2, x1:x2]
+    lab_r = cv2.cvtColor(roi, cv2.COLOR_BGR2LAB).astype(np.float32)
+    lab_d = cv2.cvtColor(donor, cv2.COLOR_BGR2LAB).astype(np.float32)
+    spatial = cv2.GaussianBlur((warped_mask > 40).astype(np.float32), (0, 0), 12.0)
+    spatial = np.clip(spatial * 1.3, 0.0, 1.0)
+    lum = lab_r[..., 0]
+    shown = lum[spatial > 0.25]
+    if shown.size < 40:
+        return frame
+    limit = float(np.percentile(shown, 76))
+    gate = np.clip((limit + 10.0 - lum) / max(12.0, 0.4 * limit + 10.0), 0.0, 1.0)
+    gate = gate * gate * (3.0 - 2.0 * gate)
+    yy = np.arange(y1, y2, dtype=np.float32)[:, None] + 0.5
+    bottom = np.clip((brow_y - 0.005 * fh - yy) / max(1.0, 0.03 * fh), 0.0, 1.0)
+    top = np.clip((yy - (y1 + 0.15 * rh)) / max(1.0, 0.35 * rh), 0.0, 1.0)
+    wgt = spatial * gate * bottom * top * strength
+    high = lab_d[..., 0] - cv2.GaussianBlur(lab_d[..., 0], (0, 0), 3.0)
+    out = lab_r.copy()
+    out[..., 1] = lab_r[..., 1] * (1.0 - 0.85 * wgt) + lab_d[..., 1] * (0.85 * wgt)
+    out[..., 2] = lab_r[..., 2] * (1.0 - 0.85 * wgt) + lab_d[..., 2] * (0.85 * wgt)
+    out[..., 0] = (lab_r[..., 0] * (1.0 - 0.58 * wgt) + lab_d[..., 0] * (0.58 * wgt)
+                   + 0.70 * high * wgt)
+    result = cv2.cvtColor(np.clip(out, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
+    active = wgt > 1e-4
+    result[~active] = roi[~active]
+    frame[y1:y2, x1:x2] = result
     return frame
 
 
 def face_oval_alpha(shape: tuple[int, ...], target: Any,
-                    expand: float = 1.04) -> np.ndarray | None:
+                    expand: float = 1.06) -> np.ndarray | None:
     """Alpha masker kontur wajah (polygon Face Mesh) dengan tepi lembut."""
     oval = getattr(target, "oval", None)
     bbox = getattr(target, "bbox", None)
@@ -524,8 +567,8 @@ def face_oval_alpha(shape: tuple[int, ...], target: Any,
     h, w = shape[:2]
     center = pts.mean(axis=0)
     expanded = (pts - center) * float(expand) + center
-    radius = int(np.clip(round(0.025 * max(fw, fh)), 2, 24))
-    pad = radius + 2
+    sigma = float(np.clip(0.035 * max(fw, fh), 1.5, 24.0))
+    pad = int(np.ceil(sigma * 3.0)) + 3
     x1 = max(0, int(np.floor(expanded[:, 0].min())) - pad)
     y1 = max(0, int(np.floor(expanded[:, 1].min())) - pad)
     x2 = min(w, int(np.ceil(expanded[:, 0].max())) + pad + 1)
@@ -537,9 +580,9 @@ def face_oval_alpha(shape: tuple[int, ...], target: Any,
     cv2.fillPoly(roi_mask, [local], 255)
     if int(roi_mask.sum()) == 0:
         return None
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1))
-    inner = cv2.erode(roi_mask, kernel)
-    roi_alpha = cv2.GaussianBlur(inner, (0, 0), max(1.0, radius * 0.5)).astype(np.float32) / 255.0
+    # Jangan erode: blur langsung dari polygon membuat tepi 50% tepat di batas wajah
+    # sehingga tidak ada cincin kulit asli / garis dagu ganda di sekitar swap.
+    roi_alpha = cv2.GaussianBlur(roi_mask, (0, 0), sigma).astype(np.float32) / 255.0
     alpha = np.zeros((h, w), dtype=np.float32)
     alpha[y1:y2, x1:x2] = np.clip(roi_alpha, 0.0, 1.0)
     return alpha
@@ -581,10 +624,10 @@ def refine_face_swap(original: np.ndarray, swapped: np.ndarray, target: Any,
     h, w = swapped.shape[:2]
     bx1, by1, bx2, by2 = [float(v) for v in bbox[:4]]
     fw, fh = bx2 - bx1, by2 - by1
-    x1 = max(0, int(bx1 - 0.18 * fw))
-    y1 = max(0, int(by1 - 0.12 * fh))
-    x2 = min(w, int(bx2 + 0.18 * fw))
-    y2 = min(h, int(by2 + 0.22 * fh))
+    x1 = max(0, int(bx1 - 0.15 * fw))
+    y1 = max(0, int(by1 - 0.10 * fh))
+    x2 = min(w, int(bx2 + 0.15 * fw))
+    y2 = min(h, int(by2 + 0.20 * fh))
     if x2 - x1 < 12 or y2 - y1 < 12:
         return swapped
     orig_roi = original[y1:y2, x1:x2]
@@ -601,7 +644,10 @@ def refine_face_swap(original: np.ndarray, swapped: np.ndarray, target: Any,
 
     lab_swap = cv2.cvtColor(swap_roi, cv2.COLOR_BGR2LAB).astype(np.float32)
     lab_orig = cv2.cvtColor(orig_roi, cv2.COLOR_BGR2LAB).astype(np.float32)
-    weights = (0.72, 0.34, 0.34)
+    # Haluskan grain hasil swap sebelum pencocokan tone supaya kulit tidak berbintik.
+    smooth_l = cv2.bilateralFilter(lab_swap[..., 0], 5, 16, 4).astype(np.float32)
+    lab_swap[..., 0] = lab_swap[..., 0] * 0.35 + smooth_l * 0.65
+    weights = (0.55, 0.65, 0.65)
     src_means, dst_means, src_stds, dst_stds = [], [], [], []
     for ch in range(3):
         src_vals = lab_swap[..., ch][region]
@@ -628,25 +674,21 @@ def refine_face_swap(original: np.ndarray, swapped: np.ndarray, target: Any,
         src_stds = [float(v) for v in cur["src_std"]]
         dst_stds = [float(v) for v in cur["dst_std"]]
     for ch, weight in enumerate(weights):
-        ratio = float(np.clip(dst_stds[ch] / src_stds[ch], 0.65, 1.35))
+        ratio = float(np.clip(dst_stds[ch] / src_stds[ch], 0.82, 1.18))
         ratio = 1.0 + weight * (ratio - 1.0)
         matched = (lab_swap[..., ch] - src_means[ch]) * ratio + dst_means[ch]
         lab_swap[..., ch] = lab_swap[..., ch] * (1.0 - weight) + matched * weight
     colored = cv2.cvtColor(np.clip(lab_swap, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
 
     blur = cv2.GaussianBlur(colored, (0, 0), 1.0)
-    sharp = colored.astype(np.float32) + 0.45 * (colored.astype(np.float32) - blur.astype(np.float32))
-    # Ambil sedikit tekstur/grain kamera dari wajah asli supaya hasil swap tidak
-    # tampak lebih halus/plastik dibanding sekitarnya.
-    orig_blur = cv2.GaussianBlur(orig_roi, (0, 0), 1.0).astype(np.float32)
-    detail = orig_roi.astype(np.float32) - orig_blur
-    sharp = np.clip(sharp + 0.18 * detail, 0, 255)
+    sharp = colored.astype(np.float32) + 0.38 * (colored.astype(np.float32) - blur.astype(np.float32))
+    # Tanpa mencampur grain asli: bising kamera gelap membuat wajah hasil swap keruh.
     if roi_alpha is not None:
         soft = roi_alpha[..., None]
-        final = sharp * soft + swap_roi.astype(np.float32) * (1.0 - soft)
+        final = np.clip(sharp, 0, 255) * soft + swap_roi.astype(np.float32) * (1.0 - soft)
     else:
         soft = np.clip(cv2.GaussianBlur(region.astype(np.float32), (0, 0), 2.5) * 1.6, 0.0, 1.0)[..., None]
-        final = sharp * soft + swap_roi.astype(np.float32) * (1.0 - soft)
+        final = np.clip(sharp, 0, 255) * soft + swap_roi.astype(np.float32) * (1.0 - soft)
     swapped[y1:y2, x1:x2] = np.clip(final, 0, 255).astype(np.uint8)
     return swapped
 
