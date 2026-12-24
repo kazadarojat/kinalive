@@ -1,24 +1,24 @@
-"""MLX OmniVoice 适配 —— 在 Apple Silicon 上本地运行 k2-fsa/OmniVoice 官方引擎。
+"""Adaptasi MLX OmniVoice - Menjalankan mesin k2-fsa/OmniVoice resmi secara asli di Apple Silicon.
 
-为什么值得: 原项目在 Windows 上跑的就是 k2-fsa/OmniVoice(需 CUDA); mlx-audio
-把它移植到了 MLX(M4 Pro 实测: 无参考音色 0.7s 合成 7s 音频, 实时率 0.10;
-零样本克隆 1.5~2.6s/8s)。生成式 TTS, 韵律远超 edge-tts, 还能克隆任意参考
-音频(比如台湾腔人声) —— 断网、零 API 费、声音完全自定义。
+Mengapa ini layak dilakukan: Proyek asli menjalankan k2-fsa/OmniVoice (memerlukan CUDA) di Windows; mlx-audio
+Mem-portingnya ke MLX (pengukuran aktual M4 Pro: tidak ada nada referensi 0,7 detik yang disintesis audio 7 detik, kecepatan waktu nyata 0,10;
+Kloning sampel nol 1,5~2,6s/8s). TTS generatif, ritmenya jauh lebih baik daripada edge-tts, dan dapat mengkloning referensi apa pun
+Audio (seperti aksen Taiwan) - terputus dari Internet, tanpa biaya API, suara yang dapat disesuaikan sepenuhnya.
 
-依赖(可选, 不进 requirements.txt, 免得拖累其它平台用户):
-    uv pip install --python .venv/bin/python mlx-audio
-模型权重自动从 HF 下载(默认 mlx-community/OmniVoice-bfloat16, ~1.5GB,
-缓存在 ~/.cache/huggingface)。
+Dependensi (opsional, jangan masukkan persyaratan.txt, agar tidak menyeret pengguna platform lain ke bawah):
+ instalasi uv pip --python .venv/bin/python mlx-audio
+Bobot model diunduh secara otomatis dari HF (default mlx-community/OmniVoice-bfloat16, ~1,5GB,
+di-cache di ~/.cache/huggingface).
 
-配置(config.json → tts):
-    "provider": "mlx",
-    "mlx_lang": "zh",
-    "mlx_num_steps": 8,               # 扩散步数, 越大越稳越慢
-    "mlx_ref_audio": "assets/local/ref-tw.wav",   # 留空=默认音色
-    "mlx_ref_text":  "参考音频里说的话"
+Konfigurasi (config.json → tts):
+ "penyedia": "mlx",
+ "mlx_lang": "zh",
+ "mlx_num_steps": 8, # Jumlah langkah difusi, semakin besar, semakin stabil dan lambat
+ "mlx_ref_audio": "assets/local/ref-tw.wav", # Biarkan kosong = suara default
+ "mlx_ref_text": "Referensikan apa yang dikatakan dalam audio"
 
-音色预设(复用 tts.voices_dir, 子文件夹含 mlx.json):
-    {"ref_audio": "ref.wav", "ref_text": "参考音频文字", "label": "台湾腔"}
+Prasetel suara (gunakan kembali tts.voices_dir, subfolder berisi mlx.json):
+ {"ref_audio": "ref.wav", "ref_text": "Teks audio referensi", "label": "aksen Taiwan"}
 """
 from __future__ import annotations
 
@@ -36,13 +36,13 @@ from . import audio
 DEFAULT_MODEL = "mlx-community/OmniVoice-bfloat16"
 
 BUILTIN_VOICES: dict[str, dict] = {
-    "mlx_default": {"name": "mlx_default", "label": "MLX·OmniVoice默认音色",
+    "mlx_default": {"name": "mlx_default", "label": "MLX·Nada default OmniVoice",
                     "kind": "mlx", "ref_audio": "", "ref_text": ""},
 }
 
 
 def scan_voices(voices_dir: str) -> dict[str, dict]:
-    """扫描音色目录 → {name: preset}; 子文件夹含 mlx.json(带参考音频)算克隆音色。"""
+    """Pindai direktori timbre → {name: preset}; subfolder yang berisi mlx.json (dengan audio referensi) dihitung sebagai warna nada yang dikloning."""
     out: dict[str, dict] = {}
     base = pathlib.Path(voices_dir or "")
     if not base.is_dir():
@@ -69,15 +69,15 @@ def scan_voices(voices_dir: str) -> dict[str, dict]:
 
 
 def _est_duration_s(text: str) -> float:
-    """按中文 ~0.22s/字 估算时长。模型按固定时长出音频, 估多了尾部是静音,
-    由 _trim 尾部裁掉; 估少了会截字, 宁多勿少。"""
+    """Perkiraan durasi menurut bahasa Mandarin ~0,22 detik/kata. Model ini menghasilkan audio pada waktu yang tetap, dan bagian belakangnya tidak bersuara jika dilebih-lebihkan.
+ Pangkas ujung _trim; jika terlalu sedikit akan terpotong, jadi lebih baik lebih banyak daripada lebih sedikit."""
     n = sum(1 for ch in text if ord(ch) > 0x2E80)          # CJK
     n += sum(1 for ch in text if ch.isascii() and ch.isalnum())
     return min(20.0, max(2.0, 1.2 + 0.22 * n))
 
 
 def _trim_tail(pcm: bytes, threshold: int = 300, keep_ms: int = 120) -> bytes:
-    """裁掉尾部静音(模型按固定时长生成, 估长的部分是静音, 拖慢口型)。"""
+    """Potong keheningan ekor (model dihasilkan dengan durasi tetap, dan perkiraan panjangnya adalah keheningan, memperlambat bentuk mulut)."""
     if not pcm:
         return pcm
     a = np.frombuffer(pcm, dtype=np.int16)
@@ -89,15 +89,15 @@ def _trim_tail(pcm: bytes, threshold: int = 300, keep_ms: int = 120) -> bytes:
 
 
 class MlxTTS:
-    """与 OmniVoiceTTS / EdgeTTS 鸭子类型一致。模型在首次合成时加载(约2s)。"""
+    """Konsisten dengan pengetikan bebek OmniVoiceTTS/EdgeTTS. Model dimuat saat pertama kali disintesis (sekitar 2 detik)."""
 
     def __init__(self, cfg: dict):
         cfg = cfg or {}
         self.cfg_base = ""
         self.model_id = str(cfg.get("mlx_model") or DEFAULT_MODEL)
         self.lang = str(cfg.get("mlx_lang") or "zh")
-        self.num_steps = int(cfg.get("mlx_num_steps") or 32)   # 官方默认32; <16语音会有破碎伪影
-        self.instruct = str(cfg.get("mlx_instruct") or "")     # 风格指令(模型支持的话影响语气/节奏)
+        self.num_steps = int(cfg.get("mlx_num_steps") or 32)   # Standar resminya adalah 32; <16 suara akan merusak artefak
+        self.instruct = str(cfg.get("mlx_instruct") or "")     # Arahan gaya (memengaruhi nada/kecepatan jika didukung oleh model)
         self.default_ref = str(cfg.get("mlx_ref_audio") or "")
         self.default_ref_text = str(cfg.get("mlx_ref_text") or "")
         self.timeout_sec = 120.0
@@ -117,10 +117,10 @@ class MlxTTS:
 
     def active_base(self) -> str:
         if self._load_err:
-            return f"mlx(加载失败: {self._load_err[:40]})"
-        return f"mlx({self.model_id})" if self._loaded else "mlx(未加载)"
+            return f"mlx(Pemuatan gagal: {self._load_err[:40]})"
+        return f"mlx({self.model_id})" if self._loaded else "mlx (tidak dimuat)"
 
-    # ---------- 模型加载(线程里做, 不卡事件循环) ----------
+    # ---------- Pemuatan model (dilakukan di thread, tidak ada loop peristiwa yang macet) ----------
 
     def _load_sync(self) -> None:
         import mlx.core as mx
@@ -141,7 +141,7 @@ class MlxTTS:
         self._loaded = True
 
     async def preload(self) -> bool:
-        """桥启动时可调用, 提前把 ~2GB 模型搬进内存。失败不抛, 记录原因。"""
+        """Ini dapat dipanggil ketika jembatan dimulai, dan model ~2GB dipindahkan ke memori terlebih dahulu. Jika gagal, jangan dibuang dan catat alasannya."""
         async with self._lock:
             if self._loaded:
                 return True
@@ -152,11 +152,11 @@ class MlxTTS:
                 self._load_err = f"{type(e).__name__}: {str(e)[:120]}"
                 return False
 
-    # ---------- 合成 ----------
+    # ---------- Sintesis ----------
 
     def _generate_sync(self, text: str, ref_audio: str, ref_text: str,
                        instruct: str = "") -> bytes:
-        """阻塞版生成 → 临时 wav 文件路径。在 to_thread 里跑。"""
+        """Pembuatan versi yang diblokir → Jalur file wav sementara. Jalankan di to_thread."""
         import mlx.core as mx                              # noqa: F401
         from mlx_audio.audio_io import write as audio_write
 
@@ -168,7 +168,7 @@ class MlxTTS:
             kwargs["ref_audio"] = ref_audio
             kwargs["ref_text"] = ref_text or ""
         last_err: Exception | None = None
-        for attempt in range(2):                           # MLX 偶发抖动, 重试一次
+        for attempt in range(2):                           # MLX kadang-kadang gelisah, coba lagi
             try:
                 audio = []
                 sr = 24000
@@ -178,7 +178,7 @@ class MlxTTS:
                     audio.append(np.array(r.audio))
                     sr = r.sample_rate
                 if not audio:
-                    raise RuntimeError("MLX OmniVoice 返回空音频")
+                    raise RuntimeError("MLX OmniVoice mengembalikan audio kosong")
                 pcm = np.concatenate(audio).astype(np.float32)
                 pcm = np.clip(pcm, -1.0, 1.0)
                 fd = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
@@ -187,18 +187,18 @@ class MlxTTS:
                 return fd.name
             except Exception as e:                         # noqa: BLE001
                 last_err = e
-        raise RuntimeError(f"MLX 合成失败: {type(last_err).__name__}: {str(last_err)[:150]}")
+        raise RuntimeError(f"Sintesis MLX gagal: {type(last_err).__name__}: {str(last_err)[:150]}")
 
     async def synth_pcm(self, text: str, preset: dict) -> bytes:
-        """文本 → PCM s16le/24kHz/mono。"""
+        """Teks → PCM s16le/24kHz/mono."""
         if not text.strip():
             return b""
         if not self._loaded:
             ok = await self.preload()
             if not ok:
                 raise RuntimeError(
-                    f"MLX OmniVoice 模型加载失败({self._load_err})。"
-                    "首次使用请执行: uv pip install --python .venv/bin/python mlx-audio")
+                    f"Pemuatan model MLX OmniVoice gagal ({self._load_err})."
+                    "Untuk penggunaan pertama kali, silakan jalankan: uv pip install --python .venv/bin/python mlx-audio")
         preset = preset or {}
         ref_audio = str(preset.get("ref_audio") or self.default_ref or "")
         ref_text = str(preset.get("ref_text") or self.default_ref_text or "")

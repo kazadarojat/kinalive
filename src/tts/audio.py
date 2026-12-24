@@ -1,9 +1,9 @@
-"""音频工具: 任意音频 → PCM s16le / 24kHz / mono(Vidu 组件版要求的精确格式)。
+"""Alat audio: Audio apa pun → PCM s16le / 24kHz / mono (format persisnya diperlukan oleh versi komponen Vidu).
 
-全部走 ffmpeg(机器上已有 C:\\ffmpeg7.1.1)。统一出口 = 裸 PCM 字节流,
-上游不用关心源是 OmniVoice 的 wav、用户点播的 mp3 还是别的什么。
+Gunakan ffmpeg untuk semua (mesin sudah memiliki C:\\ffmpeg7.1.1). ekspor terpadu = aliran byte PCM kosong,
+Upstream tidak peduli apakah sumbernya adalah wav OmniVoice, mp3 pengguna putar audio, atau yang lainnya.
 
-Vidu 音频帧参数: 48 字节/毫秒; 建议帧大小 20ms(960B) 或 100ms(4800B)。
+Parameter bingkai audio Vidu: 48 byte/ms; ukuran bingkai yang direkomendasikan 20ms(960B) atau 100ms(4800B).
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def find_ffmpeg() -> str:
 
 def decode_to_pcm(src_path: str | None = None, src_bytes: bytes | None = None,
                   src_mime: str = "") -> bytes:
-    """任意音频(wav/mp3/flac/m4a/ogg/opus...) → s16le / 24kHz / mono 裸 PCM。"""
+    """Audio apa pun (wav/mp3/flac/m4a/ogg/opus...) → s16le / 24kHz / mono bare PCM."""
     ff = find_ffmpeg()
     args = [ff, "-hide_banner", "-loglevel", "error", "-nostdin"]
     tmp = None
@@ -44,7 +44,7 @@ def decode_to_pcm(src_path: str | None = None, src_bytes: bytes | None = None,
     try:
         r = subprocess.run(args, capture_output=True, timeout=120)
         if r.returncode != 0:
-            raise RuntimeError(f"ffmpeg 解码失败: {r.stderr.decode('utf-8', 'ignore')[:300]}")
+            raise RuntimeError(f"penguraian kode ffmpeg gagal: {r.stderr.decode('utf-8', 'ignore')[:300]}")
         return r.stdout
     finally:
         if tmp:
@@ -73,7 +73,7 @@ def silence_pcm(ms: int) -> bytes:
 
 
 def chunk_pcm(pcm: bytes, chunk_ms: int = 100):
-    """按 chunk_ms 切 PCM, 产出 (bytes, 已播ms)。最后一帧可能不满。"""
+    """Potong PCM menurut chunk_ms, keluaran (byte, siaran ms). Bingkai terakhir mungkin tidak penuh."""
     step = BYTES_PER_MS * max(10, int(chunk_ms))
     emitted_ms = 0
     for i in range(0, len(pcm), step):
@@ -83,7 +83,7 @@ def chunk_pcm(pcm: bytes, chunk_ms: int = 100):
 
 
 def wav_bytes(pcm: bytes) -> bytes:
-    """裸 PCM 包成 24kHz 单声道 WAV(试听/落盘用)。"""
+    """PCM telanjang dikemas dalam mono WAV 24kHz (untuk audisi/rekaman)."""
     import io
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:

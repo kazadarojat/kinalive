@@ -1,1 +1,1 @@
-"""src 包标记 —— 让 `python -m src.main` 的相对导入成立。"""
+"""tag paket src - mengaktifkan impor relatif `python -m src.main`."""

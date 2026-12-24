@@ -1,5 +1,5 @@
-# WSL/Linux 脚本必须是 LF，否则 clone 到 WSL 里会报
-#   /usr/bin/env: 'bash': No such file or directory
+# Skrip WSL/Linux harus memakai LF agar tidak error saat di-clone ke WSL.
+#   /usr/bin/env: 'bash\r': No such file or directory
 *.sh    text eol=lf
 *.py    text eol=lf
 *.ps1   text eol=crlf

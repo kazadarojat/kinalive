@@ -331,7 +331,7 @@
       <h2>Live TikTok: wajah + suara realtime</h2>
       <p class="sub">Pipeline “filter Douyin” khusus TikTok. Suara diubah langsung dari mikrofon (tanpa LLM/TTS), wajah ditracking lalu difilter per frame. Semua komponen ada di folder Kinalive dan tidak masuk git.</p>
       <ol class="steps">
-        <li><b>Siapkan bahan</b><span>Foto wajah JPG/PNG jelas menghadap depan di <code>assets\local\face\</code> (referensi Kina: <code>kina_face.png</code>). Model RVC v2 <code>.pth</code> di <code>assets\local\voice\</code>; kalau belum ada, launcher otomatis mengunduh model contoh <b>つくよみちゃん</b> (±55 MB, sekali saja — punya ketentuan penggunaan sendiri; untuk komersial pakai model milikmu/berizin). Pakai wajah/suara milik sendiri atau yang berizin.</span></li>
+        <li><b>Siapkan bahan</b><span>Foto wajah JPG/PNG jelas menghadap depan di <code>assets\local\face\</code> (referensi Kina: <code>kina_face.png</code>). Model RVC v2 <code>.pth</code> di <code>assets\local\voice\</code>; kalau belum ada, launcher otomatis mengunduh model contoh <b>Tsukuyomi-chan</b> (±55 MB, sekali saja — punya ketentuan penggunaan sendiri; untuk komersial pakai model milikmu/berizin). Pakai wajah/suara milik sendiri atau yang berizin.</span></li>
         <li><b>Jalankan <code>Mulai-LiveTikTok.cmd</code> (satu klik)</b><span>Orkestrator <code>tools\kinalive_realtime.py start</code> menyalakan server VoiceLive di <code>127.0.0.1:18888</code>, memilih/mengunduh model suara, mengatur backend suara <b>CPU</b> + tuning low-latency (8 thread, chunk 60 ms, crossfade 10 ms; fallback otomatis ke 80 ms bila CPU sibuk), merutekan <b>mik → CABLE Input / speaker</b> langsung, lalu menyalakan konversi suara + membuka FaceLive (DirectML) dan OBS. Opsi: <code>--open-ui</code>, <code>--backend directml</code>, <code>--voice-chunk 0.07</code>, <code>--mic</code>, <code>--out</code>, <code>--import path\model.pth</code>, <code>--no-obs</code>, <code>--no-face</code>. Cek status (termasuk perkiraan latensi total): <code>.venv\Scripts\python.exe tools\kinalive_realtime.py status</code>. Berhenti: <code>Berhenti-LiveRealtime.cmd</code> (<code>--all</code> ikut menutup OBS).</span></li>
         <li><b>FaceLive — tracking + filter</b><span>Pilih wajah (foto referensi), pilih kamera (0), lalu klik <b>Langsung</b> → jendela <b>Live Preview</b> muncul (biarkan terbuka). Aktif otomatis: tracking tiap 50 ms, antrean 1 frame, <b>Async swap</b>, mirror, color correction, Show FPS, deteksi 320, capture 640×480. Tunggu ±30 detik saat pertama mulai. Jangan aktifkan Face Enhancer saat live.</span></li>
         <li><b>VoiceLive</b><span>Sudah diatur launcher: model RVC aktif, input = mikrofon, output = <b>CABLE Input</b> atau speaker, tombol convert menyala. Ingin ubah pitch/model/device? Jalankan dengan <code>--open-ui</code> lalu buka UI <code>http://127.0.0.1:18888</code>.</span></li>
@@ -401,7 +401,7 @@ Kinalive/
 ├─ tools/                  <span class="c"># kinalive_realtime.py, selfcheck, dm-aliases</span>
 ├─ docs/                   <span class="c"># situs GitHub Pages ini</span>
 ├─ LICENSE · NOTICE        <span class="c"># AGPL-3.0</span>
-└─ README.md · README-upstream.md</pre>
+└─ README.md</pre>
         <pre><span class="c"># lokal, di-ignore (.gitignore)</span>
 Kinalive/
 ├─ config.json             <span class="c"># API key &amp; setelan</span>
@@ -430,7 +430,7 @@ Kinalive/
         <article class="card">
           <div class="ico pur">UP</div>
           <h3>cyber-xiaoya-live</h3>
-          <p>Proyek asal oleh 天工开帧 / AI少女宇宙计划组. Lisensi GNU AGPL-3.0; kode sumber Kinalive adalah turunan lokalnya.</p>
+          <p>Proyek asal oleh Tiangong Kaizhen / AI Girl Universe Project Group. Lisensi GNU AGPL-3.0; kode sumber Kinalive adalah turunan lokalnya.</p>
         </article>
         <article class="card">
           <div class="ico red">DLC</div>

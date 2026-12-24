@@ -8,7 +8,7 @@ Kinalive adalah proyek turunan (fork lokal) dari [cyber-xiaoya-live](https://git
 - Bridge lokal: **FastAPI** di `http://127.0.0.1:8795`
 - Halaman panggung: `http://127.0.0.1:8795/stage` (UI sudah berbahasa Indonesia)
 
-> Proyek ini tetap berlisensi **AGPL-3.0** (lihat `LICENSE`). Atribusi ke proyek asal dan ketentuan merek ada di `NOTICE`. Dokumentasi asli (bahasa Mandarin) disimpan di `README-upstream.md`.
+> Proyek ini tetap berlisensi **AGPL-3.0** (lihat `LICENSE`). Atribusi ke proyek asal dan ketentuan merek ada di `NOTICE`.
 
 **Situs dokumentasi (GitHub Pages):** https://kazadarojat.github.io/kinalive/ — landing page + panduan statis (folder `docs/`, di-deploy otomatis oleh `.github/workflows/pages.yml`). Halaman statis ini tidak menjalankan backend; bridge, FaceLive, dan VoiceLive tetap berjalan lokal di laptop.
 
@@ -105,7 +105,7 @@ Bandingkan dengan jalur **Host AI Kina** (`/stage`): jalur itu memang memakai LL
 ### 1. Siapkan bahan (lokal, tidak masuk git)
 
 - **Wajah**: 1 foto JPG/PNG jelas, menghadap depan → taruh di `assets\local\face\`. Wajah referensi Kina yang sudah disiapkan: `assets\local\face\kina_face.png`.
-- **Suara**: model RVC v2 (`.pth`, opsional `.index`) → taruh di `assets\local\voice\`, atau upload lewat tombol **Upload model** di VoiceLive. Belum punya model? Launcher realtime otomatis mengunduh model contoh **つくよみちゃん** (55 MB, sekali saja). Model contoh punya ketentuan penggunaan sendiri — untuk live komersial, pakai model milikmu atau yang sudah berizin.
+- **Suara**: model RVC v2 (`.pth`, opsional `.index`) → taruh di `assets\local\voice\`, atau upload lewat tombol **Upload model** di VoiceLive. Belum punya model? Launcher realtime otomatis mengunduh model contoh **Tsukuyomi-chan** (55 MB, sekali saja). Model contoh punya ketentuan penggunaan sendiri — untuk live komersial, pakai model milikmu atau yang sudah berizin.
 - Pakai wajah dan suara milik sendiri (atau yang sudah memberi izin).
 
 ### 2. Jalankan (satu klik, realtime otomatis)
@@ -199,7 +199,7 @@ Kalau belum mau pasang virtual cable: biarkan output ke **speaker** (default oto
 - **Jalur live realtime (suara langsung, tanpa LLM/TTS)** — cek dengan `.venv\Scripts\python.exe tools\kinalive_realtime.py status`; log di `logs\vcclient-realtime.log` dan `logs\facelive-realtime.log`; hentikan lewat `Berhenti-LiveRealtime.cmd` (`--all` ikut menutup OBS).
 - **VoiceLive DirectML diam di "loading"** — default suara memakai **CPU** (sudah realtime: total ±165 ms). `--backend directml` hanya opsi; bila gagal, orkestrator kembali ke CPU otomatis.
 - **Ingin latensi suara lebih rendah / lebih aman** — tuning otomatis memakai 8 thread CPU, chunk 60 ms, crossfade 10 ms, dan turun ke chunk 80 ms bila CPU overrun saat start. Setelan manual: `--voice-chunk 0.07` (lebih aman) atau `--voice-threads 8`; `--no-tune` memakai setelan UI apa adanya. Patch lokal FaceLive (`facelive/modules/ui.py`): interval tracking `KINALIVE_FACE_TRACK_MS` (default 50 ms) dan antrean frame 1 — jika FaceLive diinstal ulang, terapkan patch yang sama.
-- **Model suara belum ada** — orkestrator mengunduh contoh つくよみちゃん sekali saja; untuk model sendiri, taruh `.pth` di `assets\local\voice\` atau jalankan `Mulai-LiveTikTok.cmd --import path\model.pth`.
+- **Model suara belum ada** — orkestrator mengunduh contoh Tsukuyomi-chan sekali saja; untuk model sendiri, taruh `.pth` di `assets\local\voice\` atau jalankan `Mulai-LiveTikTok.cmd --import path\model.pth`.
 - **`CABLE Input` tidak ditemukan** — pasang VB-Audio Virtual Cable (admin + restart); sementara itu output suara otomatis ke speaker dan OBS pakai Desktop Audio.
 - **Kesehatan sistem** — jalankan:
   ```bash
@@ -229,12 +229,11 @@ Kinalive/
 ├─ docs/                     Situs GitHub Pages (index.html + .nojekyll)
 ├─ .github/workflows/        Workflow deploy GitHub Pages
 ├─ LICENSE / NOTICE          Wajib dipertahankan (AGPL-3.0)
-└─ README-upstream.md        Dokumentasi asli proyek hulu
 ```
 
 ## Kredit
 
-Berdasarkan [cyber-xiaoya-live](https://github.com/cyber-xiaoya/cyber-xiaoya-live) oleh 天工开帧 / AI少女宇宙计划组. Kode sumber berlisensi GNU AGPL-3.0; lihat `LICENSE` dan `NOTICE` untuk ketentuan merek dan materi yang tidak tercakup AGPL.
+Berdasarkan [cyber-xiaoya-live](https://github.com/cyber-xiaoya/cyber-xiaoya-live) oleh Tiangong Kaizhen / AI Girl Universe Project Group. Kode sumber berlisensi GNU AGPL-3.0; lihat `LICENSE` dan `NOTICE` untuk ketentuan merek dan materi yang tidak tercakup AGPL.
 
 Komponen live tambahan (lokal, tidak masuk git):
 - [Deep-Live-Cam](https://github.com/hacksider/Deep-Live-Cam) — lisensi AGPL-3.0 (lihat `facelive/LICENSE`).

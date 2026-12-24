@@ -1,1 +1,1 @@
-"""Vidu 组件版接入包: HTTP 客户端 + WebSocket 信令。"""
+"""Paket akses versi komponen Vidu: klien HTTP + pensinyalan WebSocket."""

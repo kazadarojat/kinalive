@@ -1,22 +1,22 @@
-"""硅基流动 SiliconFlow TTS(CosyVoice2)适配 —— 自然度远超 edge-tts 的付费方案。
+"""Aliran berbasis silikon Adaptasi SiliconFlow TTS (CosyVoice2) - solusi berbayar yang jauh lebih alami daripada edge-tts.
 
-为什么要有它: edge-tts 本质是"机器朗读", 情感与气口是广播腔; CosyVoice2 是
-生成式 TTS, 韵律接近真人, 还支持音色克隆(传参考音频就有自己的专属音色)。
-计费: 按音频量计费, 很便宜(注册送体验额度), 一场 1~2 小时直播约几毛到几元。
+Mengapa diperlukan: edge-tts pada dasarnya adalah "pembacaan mesin", emosi dan nada menyiarkan suara; CosyVoice2 adalah
+TTS generatif, ritmenya mirip dengan ritme orang sungguhan, dan juga mendukung kloning timbre (audio referensi yang lewat akan memiliki timbre eksklusifnya sendiri).
+Penagihan: Ditagih berdasarkan volume audio, sangat murah (daftar untuk mendapatkan kredit pengalaman), siaran langsung 1~2 jam berharga sekitar beberapa sen hingga beberapa yuan.
 
-接口: POST {base}/v1/audio/speech (OpenAI 兼容)
-    model  = FunAudioLLM/CosyVoice2-0.5B
-    voice  = "FunAudioLLM/CosyVoice2-0.5B:bella"   (系统音色)
-           或 "speech:你的音色名:xxxxx:yyyy"        (克隆音色, 互斥)
-    response_format = wav, sample_rate = 24000
-返回 wav → ffmpeg 统一转 PCM(与其它 provider 出口一致)。
+Antarmuka: POST {base}/v1/audio/ucapan (kompatibel dengan OpenAI)
+ model = FunAudioLLM/CosyVoice2-0,5B
+ voice = "FunAudioLLM/CosyVoice2-0.5B:bella" (suara sistem)
+ atau "ucapan:nama nada Anda:xxxx:yyyy" (nada tiruan, saling eksklusif)
+ respon_format = wav, sample_rate = 24000
+Kembali ke wav → ffmpeg konversi terpadu ke PCM (konsisten dengan ekspor penyedia lainnya).
 
-配置(config.json → tts):
-    "provider": "siliconflow",
-    "sf_api_key": "sk-xxx",           ← cloud.siliconflow.cn 申请
-    "sf_voice":  "FunAudioLLM/CosyVoice2-0.5B:bella",
-    "sf_speed":  1.0,                  (0.25~4.0)
-    "sf_gain":   0.0                   (-10~10 dB)
+Konfigurasi (config.json → tts):
+ "penyedia": "siliconflow",
+ "sf_api_key": "sk-xxx", ← cloud.siliconflow.cn Terapkan
+ "sf_voice": "FunAudioLLM/CosyVoice2-0.5B:bella",
+ "sf_speed": 1.0, (0.25~4.0)
+ "sf_gain": 0,0 (-10~10 dB)
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ import httpx
 
 from . import audio
 
-try:                                                   # 与 src/llm.py 同一套证书策略
+try:                                                   # Kebijakan sertifikat yang sama seperti src/llm.py
     import certifi
     _VERIFY = certifi.where()
 except Exception:                                      # noqa: BLE001
@@ -40,25 +40,25 @@ except Exception:                                      # noqa: BLE001
 
 DEFAULT_MODEL = "FunAudioLLM/CosyVoice2-0.5B"
 
-# 系统预置女声(男声 alex/benjamin/charles/david 没列)。label 是大致风格, 以实听为准。
+# Sistem telah mengatur suara wanita (suara pria alex/benjamin/charles/david tidak terdaftar). Label adalah gaya umum, yang berlaku berdasarkan pendengaran sebenarnya.
 BUILTIN_VOICES: dict[str, dict] = {
-    "sf_bella": {"name": "sf_bella", "label": "SF·贝拉·甜美(克隆可换专属)",
+    "sf_bella": {"name": "sf_bella", "label": "SF·Bella·Sweet (klon dan eksklusif yang dapat ditukar)",
                  "kind": "siliconflow",
                  "voice": f"{DEFAULT_MODEL}:bella", "speed": 1.0},
-    "sf_anna": {"name": "sf_anna", "label": "SF·安娜·温柔",
+    "sf_anna": {"name": "sf_anna", "label": "SF·Anna·Kelembutan",
                 "kind": "siliconflow",
                 "voice": f"{DEFAULT_MODEL}:anna", "speed": 1.0},
-    "sf_claire": {"name": "sf_claire", "label": "SF·克莱尔·知性",
+    "sf_claire": {"name": "sf_claire", "label": "SF·Claire·Intelektual",
                   "kind": "siliconflow",
                   "voice": f"{DEFAULT_MODEL}:claire", "speed": 1.0},
-    "sf_diana": {"name": "sf_diana", "label": "SF·黛安娜·冷艳",
+    "sf_diana": {"name": "sf_diana", "label": "SF·Diana·Lengyan",
                  "kind": "siliconflow",
                  "voice": f"{DEFAULT_MODEL}:diana", "speed": 1.0},
 }
 
 
 def scan_voices(voices_dir: str) -> dict[str, dict]:
-    """音色目录兼容: 子文件夹含 sf.json 的也算一个预设。"""
+    """Kompatibilitas direktori suara: subfolder yang berisi sf.json juga dianggap sebagai preset."""
     out: dict[str, dict] = {}
     base = pathlib.Path(voices_dir or "")
     if not base.is_dir():
@@ -83,7 +83,7 @@ def scan_voices(voices_dir: str) -> dict[str, dict]:
 
 
 class SiliconFlowTTS:
-    """与 OmniVoiceTTS / MacSayTTS / EdgeTTS 鸭子类型一致。"""
+    """Konsisten dengan pengetikan bebek OmniVoiceTTS / MacSayTTS / EdgeTTS."""
 
     def __init__(self, cfg: dict):
         cfg = cfg or {}
@@ -93,7 +93,7 @@ class SiliconFlowTTS:
         self.default_voice = str(cfg.get("sf_voice") or f"{DEFAULT_MODEL}:bella")
         self.default_speed = float(cfg.get("sf_speed") or 1.0)
         self.default_gain = float(cfg.get("sf_gain") or 0.0)
-        self.jitter = bool(cfg.get("edge_jitter", True))    # 复用同一个开关
+        self.jitter = bool(cfg.get("edge_jitter", True))    # Gunakan kembali saklar yang sama
         self.timeout_sec = 60.0
         self.recent_ms = collections.deque(maxlen=12)
         self.restart_count = 0
@@ -113,7 +113,7 @@ class SiliconFlowTTS:
     def _params(self, preset: dict) -> dict:
         preset = preset or {}
         speed = float(preset.get("speed") or self.default_speed)
-        if self.jitter:                                    # 每句 ±3% 语速微抖动
+        if self.jitter:                                    # ±3% sedikit kegugupan dalam kecepatan berbicara per kalimat
             import random
             speed = max(0.25, min(4.0, speed + random.uniform(-0.03, 0.03)))
         return {
@@ -126,8 +126,8 @@ class SiliconFlowTTS:
         if not text.strip():
             return b""
         if not self.api_key:
-            raise RuntimeError("siliconflow 未配置 key: config.json → tts.sf_api_key "
-                               "(cloud.siliconflow.cn 申请, 注册送额度)")
+            raise RuntimeError("aliran silikon tidak dikonfigurasikan kunci: config.json → tts.sf_api_key "
+                               "(Ajukan permohonan di cloud.siliconflow.cn, daftar untuk mendapatkan kredit)")
         params = self._params(preset)
         async with self._lock:
             loop = asyncio.get_running_loop()
@@ -153,7 +153,7 @@ class SiliconFlowTTS:
             try:
                 data = await asyncio.wait_for(_post(), timeout=self.timeout_sec)
                 if not data:
-                    raise RuntimeError("siliconflow 返回空音频")
+                    raise RuntimeError("aliran silikon mengembalikan audio kosong")
                 self.fail_streak = 0
             except Exception:
                 self.fail_streak += 1

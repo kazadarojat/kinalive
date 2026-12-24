@@ -1,24 +1,24 @@
-"""FastAPI 桥: 舞台页 + 会话/聊天/点播/设置/动作库 路由。密钥只在本进程, 不下浏览器。
+"""Jembatan FastAPI: Halaman Tahap + Sesi/Obrolan/putar audio/Pengaturan/Perutean Perpustakaan Tindakan. Kuncinya hanya pada proses ini, bukan pada browser.
 
-端点一览:
-  页面    GET  /stage                     舞台页
-  会话    POST /api/live/start            创建组件版会话 + conn_init(可带覆盖参数)
-          GET  /api/live/status?since=N   状态 + 增量字幕
-          POST /api/live/stop             挂断
-          POST /api/interrupt             打断(type7)
-  对话    POST /api/chat {content}        用户话 → LLM → TTS → 喂流(自动打断上一轮)
-          POST /api/llm/reset             清对话记忆
-  开口    POST /api/say {text}            直接开口(TTS)
-          POST /api/say/file {file_name}  点播音频目录里的文件
-          GET  /api/tts/files             音频目录列表
-          POST /api/tts/upload            上传音频文件到点播目录(multipart)
-  声音    GET  /api/tts/voices            音色预设列表
-          POST /api/tts/voice {name}      热切音色(立即生效, 持久化)
-          POST /api/tts/preview {text}    试听(返回 wav, 不进会话)
-  设置    GET/POST /api/settings          读取(脱敏)/深合并更新 config.json
-          POST /api/settings/reload       外部手改 config.json 后强制重读
-  动作库  GET/POST /api/actions/libs      列表/新建; .../actions 列表/新增
-  其他    GET  /api/credits               积分余额
+Ikhtisar titik akhir:
+ Halaman DAPATKAN /halaman tahap panggung
+ Sesi POST /api/live/start Buat sesi versi komponen + conn_init (dapat memiliki parameter penimpaan)
+ DAPATKAN /api/live/status?since=N status + subtitel tambahan
+ POST /api/live/stop tutup telepon
+ POST /api/interupsi interupsi (tipe7)
+ Dialog POST /api/chat {content} Pengguna → LLM → TTS → kirim audio (secara otomatis mengganggu putaran sebelumnya)
+ POST /api/llm/reset Hapus memori percakapan
+ Buka POST /api/say {text} Pembukaan langsung (TTS)
+ POST /api/say/file {file_name} putar audio file di direktori audio
+ DAPATKAN daftar direktori audio /api/tts/files
+ POST /api/tts/upload Upload file audio ke direktori putar audio (multipart)
+ Suara GET /api/tts/voices Daftar preset suara
+ POST /api/tts/voice {name} nada bersemangat (efektif segera, persisten)
+ POST /api/tts/preview {text} preview (kembali ke wav, jangan masuk sesi)
+ Pengaturan GET/POST /api/settings Baca (desensitisasi)/pembaruan penggabungan mendalam config.json
+ POST /api/settings/reload Paksa membaca ulang setelah modifikasi manual eksternal pada config.json
+ Pustaka tindakan GET/POST /api/actions/libs list/new; .../daftar tindakan/baru
+ Lainnya DAPATKAN saldo Poin /api/credits
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ import shutil
 import sys
 import time
 
-_FILE_RE = re.compile(r"^[^\\/]+$")          # 点播文件名: 只允许纯文件名(防目录穿越)
+_FILE_RE = re.compile(r"^[^\\/]+$")          # Nama file putar audio: hanya nama file biasa yang diperbolehkan (traversal anti-direktori)
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
@@ -47,25 +47,25 @@ from .tts import build as build_tts
 from .tts import provider_name as tts_provider
 from .vidu import client as vu
 
-# 日志落盘(必须在 engine 实例化之前): 事故现场(完整堆栈/断线原因)不再只留在那个
-# 最小化的控制台窗口里 → logs/bridge.log, 用 tools/watch-bridge-log.ps1 跟屏看。
+# Penempatan log (harus sebelum instanisasi mesin): Lokasi kecelakaan (tumpukan lengkap/alasan pemutusan sambungan) tidak lagi hanya tersisa di sana
+# Di jendela konsol yang diperkecil → logs/bridge.log, gunakan tools/watch-bridge-log.ps1 untuk mengikuti layar.
 LOG_PATH = logging_setup.attach()
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 STAGE = ROOT / "stage"
 
 app = FastAPI(title="vidu-dh-s2-component")
-app.include_router(_koubo.router)   # 口播工作台(切分/分段合成/连播)
+app.include_router(_koubo.router)   # Meja kerja siaran lisan (segmentasi/sintesis segmen/siaran berkelanjutan)
 engine = Engine()
 _koubo.init(engine)
-# 动作**真正发出**时的回调(2026-10-16): 手动直发登记改由 engine 回调触发, 而不是
-# 在 /api/cmd 里"受理即登记" —— 唱歌窗口内连点会被节流合并, 特效高亮/日志必须反映
-# 真正发给 Vidu 的那一条(否则画面亮 10 次、她只做 3 个)。
+# Callback ketika tindakan** benar-benar dikeluarkan** (16-10-2026): Registrasi langsung manual dipicu oleh callback mesin, bukan oleh
+# "Terima dan daftarkan" di /api/cmd - titik-titik yang terhubung di jendela bernyanyi akan dibatasi dan digabungkan, dan penyorotan/log efek khusus harus tercermin
+# Yang sebenarnya dikirim ke Vidu (jika tidak, layar menyala 10 kali dan dia hanya menyala 3 kali).
 engine.on_action_fire = dm_router.note_manual
 
-# ── 弹幕→指令 自动触发路由(Stage B): T0本地匹配 / T2编译器 / 确认条 / Top10 ──
+# ── komentar live → Perintah perutean pemicu otomatis (Tahap B): Pencocokan lokal T0 / kompiler T2 / bilah konfirmasi / Top10 ──
 async def _fetch_action_names() -> list[str]:
-    """dm_router 的动态词表来源: 连线所带动作库(默认自建库)的全部动作名。"""
+    """Sumber kosakata dinamis dm_router: semua nama tindakan dari perpustakaan tindakan (perpustakaan bawaan yang dibuat sendiri) dibawa oleh koneksi."""
     _configure_vu()
     libs = await vu.list_action_libraries()
     items = libs.get("items") or []
@@ -83,9 +83,9 @@ _credits_state: dict = {"remain": None, "start": None, "spent": 0, "at": 0.0}
 
 
 async def _credits_loop() -> None:
-    """Vidu 积分轮询(2026-11-01): 每 stats.credits_poll_s 秒查一次余额。
+    """Polling poin Vidu (2026-11-01): Periksa saldo setiap stats.credits_poll_s detik.
 
-    本场消耗 = 开播时余额 - 当前余额; 只在 live 期间记 start。
+ Konsumsi game ini = saldo di awal siaran - saldo saat ini; start hanya dicatat selama periode live.
     """
     while True:
         try:
@@ -94,7 +94,7 @@ async def _credits_loop() -> None:
             if engine.phase != "live":
                 await asyncio.sleep(5)
                 continue
-            # 开播第一次: 尽快取基线(2s), 之后按 interval
+            # Siaran pertama: ambil baseline secepatnya (2 detik), lalu tekan interval
             await asyncio.sleep(2 if _credits_state.get("start") is None else interval)
             _configure_vu()
             try:
@@ -124,23 +124,23 @@ async def _dmcmd_startup():
     await dm_router.start()
     asyncio.create_task(_tts_cache_gc_loop())
     asyncio.create_task(_tts_health_loop())
-    asyncio.create_task(_credits_loop())          # Vidu 积分轮询(2026-11-01)
+    asyncio.create_task(_credits_loop())          # Jajak pendapat poin Vidu (2026-11-01)
 
 
-# ══════════════════════ TTS 显存看门狗(2026-10-29) ══════════════════════
-# 背景: OmniVoice 跑久了显存从 5.2GB 涨到 15.7/16.3GB(反复换音色后尤其明显),
-# 快打满时每次合成都要腾挪显存 → 偶发 9~35s 停顿(听感就是她突然不说话)。
-# 对策: 定期看 ①显存占用 ②最近几次合成耗时, 任一超标 → 重启 WSL 里的 OmniVoice。
-# 只在"她没在说话、没在放歌"时动手, 带冷却, 绝不打断正在说的话。
+# ══════════════════════ Pengawas Memori Video TTS (29-10-2026) ══════════════════════
+# Latar Belakang: Setelah OmniVoice berjalan dalam waktu lama, memori video meningkat dari 5,2 GB menjadi 15,7/16,3 GB (terutama terlihat jelas setelah berulang kali mengubah nada).
+# Saat permainan hampir penuh, memori video perlu dipindahkan setiap kali disintesis → akan ada jeda sesekali selama 9~35 detik (sepertinya dia tiba-tiba berhenti berbicara).
+# Penanggulangan: Periksa secara berkala ① Penggunaan memori video ② Beberapa kali sintesis terakhir, jika ada yang melebihi standar → Mulai ulang OmniVoice di WSL.
+# Gunakan hanya saat "dia tidak sedang berbicara atau bernyanyi", dengan efek menenangkan, dan jangan pernah menyela pembicaraan.
 
-OMNI_RESTART_PS1 = r"<语音桥目录>\start-omnivoice-wsl.ps1"
+OMNI_RESTART_PS1 = r"<direktori jembatan suara>\start-omnivoice-wsl.ps1"
 OMNI_WSL_DISTRO = "Ubuntu-22.04"
 
 
 def _health_cfg() -> dict:
     tts_conf = appconf.load().get("tts") or {}
     c = (tts_conf.get("health") or {})
-    # 本机 TTS(say/edge/mlx)没有"引擎进程"可重启, 看门狗对它们无意义 → 直接停用
+    # TTS asli (misalnya/edge/mlx) tidak memiliki "proses mesin" yang dapat dimulai ulang, dan pengawas tidak ada artinya bagi mereka → langsung nonaktifkan
     native = str(tts_conf.get("provider") or "").strip().lower() in (
         "say", "macos", "edge", "edge-tts", "mlx", "mlx-audio")
     return {
@@ -154,8 +154,8 @@ def _health_cfg() -> dict:
 
 
 def _vram_used_mb():
-    """nvidia-smi 读显存(MiB)。读不到返回 None(别因此误判)。
-    2026-10-29: 计划任务里 PATH 可能不含 System32, 加绝对路径兜底并留诊断日志。"""
+    """nvidia-smi membaca memori video (MiB). Jika tidak dapat dibaca, Tidak Ada yang dikembalikan (jangan salah menilai).
+ 29-10-2026: PATH dalam tugas terjadwal mungkin tidak berisi System32, tambahkan jalur absolut untuk mengetahuinya dan tinggalkan log diagnostik."""
     cands = [
         ["nvidia-smi"],
         [r"C:\Windows\System32\nvidia-smi.exe"],
@@ -174,11 +174,11 @@ def _vram_used_mb():
             vals = [int(x.strip()) for x in r.stdout.splitlines() if x.strip().isdigit()]
             if vals:
                 return max(vals)
-            print(f"[tts] nvidia-smi({exe[0]}) 输出异常: {r.stdout[:120]!r}", flush=True)
+            print(f"[tts] nvidia-smi({exe[0]}) Pengecualian keluaran: {r.stdout[:120]!r}", flush=True)
         except FileNotFoundError:
             continue
         except Exception as e:                          # noqa: BLE001
-            print(f"[tts] nvidia-smi({exe[0]}) 异常: {type(e).__name__}: {e}", flush=True)
+            print(f"[tts] nvidia-smi({exe[0]})Pengecualian: {type(e).__name__}: {e}", flush=True)
             continue
     return None
 
@@ -193,19 +193,19 @@ def _port_open(host: str, port: int, timeout: float = 1.5) -> bool:
 
 
 def _restart_omnivoice_sync() -> bool:
-    """杀 WSL 里的 OmniVoice → 用现成脚本重新拉起 → 等 9877 就绪。阻塞, 放线程跑。"""
+    """Matikan OmniVoice di WSL → Mulai ulang dengan skrip yang sudah jadi → Tunggu hingga 9877 siap. Blokir dan biarkan thread berjalan."""
     if sys.platform != "win32":
-        # macOS/Linux 上没有 WSL/powershell: 重启逻辑不适用(非 Windows 用户自行重启服务)
-        print("[tts] 非 Windows 环境, 跳过 OmniVoice 自动重启", flush=True)
+        # Tidak ada WSL/powershell di macOS/Linux: logika restart tidak berlaku (pengguna non-Windows memulai ulang layanan sendiri)
+        print("[tts] Lingkungan non-Windows, lewati restart otomatis OmniVoice", flush=True)
         return False
-    print("[tts] ♻ 开始重启 OmniVoice(WSL)…", flush=True)
+    print("[tts] ♻ Mulai memulai ulang OmniVoice(WSL)…", flush=True)
     try:
         subprocess.run(["wsl", "-d", OMNI_WSL_DISTRO, "--", "bash", "-c",
                         "pkill -f demo_flashinfer.py"],
                        capture_output=True, timeout=25,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except Exception as e:                              # noqa: BLE001
-        print(f"[tts] 杀旧进程失败(继续拉起): {type(e).__name__}: {e}", flush=True)
+        print(f"[tts] Gagal menghentikan proses lama (lanjutkan ke pull up): {type(e).__name__}: {e}", flush=True)
     time.sleep(2)
     try:
         subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
@@ -213,9 +213,9 @@ def _restart_omnivoice_sync() -> bool:
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except Exception as e:                              # noqa: BLE001
-        print(f"[tts] 拉起脚本失败: {type(e).__name__}: {e}", flush=True)
+        print(f"[tts] Gagal menarik skrip: {type(e).__name__}: {e}", flush=True)
         return False
-    for _ in range(90):                                 # 最多 180s
+    for _ in range(90):                                 # Hingga tahun 180an
         if _port_open("127.0.0.1", 9877):
             time.sleep(2)
             return True
@@ -224,9 +224,9 @@ def _restart_omnivoice_sync() -> bool:
 
 
 async def _tts_health_loop():
-    """见上方说明。状态写 engine.tts_health, 经 /api/live/status 暴露。"""
-    print("[tts] 看门狗已启动(45s 后开始巡检)", flush=True)
-    await asyncio.sleep(45)                              # 启动别急着判
+    """Lihat instruksi di atas. Statusnya tertulis di engine.tts_health, diekspos melalui /api/live/status."""
+    print("[tts] Pengawasan telah dimulai (inspeksi akan dimulai setelah 45 detik)", flush=True)
+    await asyncio.sleep(45)                              # Jangan terburu-buru menilai saat memulai
     while True:
         cfg = _health_cfg()
         if not cfg["enabled"]:
@@ -244,13 +244,13 @@ async def _tts_health_loop():
                 "last_restart_at": getattr(tts, "last_restart_at", 0) or None,
             })
             fails = getattr(tts, "fail_streak", 0)
-            # 2026-10-29 实测: 显存 15.3GB/16.3GB 时合成仍只有 1.5s → **显存高不等于卡**,
-            # 所以主判据是"连续慢/连续失败", 显存只在逼近上限(默认 15800MB)时兜底。
+            # 29-10-2026 Pengukuran sebenarnya: Saat memori video 15,3 GB/16,3 GB, sintesisnya masih hanya 1,5 detik → **Memori video lebih tinggi tidak sama dengan kartu**,
+            # Oleh karena itu, kriteria utamanya adalah "kelambatan terus menerus/kegagalan terus menerus", dan memori video hanya mencapai batas atas (default 15800MB).
             over = vram is not None and vram >= cfg["vram_mb_max"]
             if over or slow or fails >= 3:
-                print(f"[tts] 巡检 vram={vram}MB slow={slow} fails={fails}", flush=True)
+                print(f"[tts] Inspeksi vram={vram}MB slow={slow} fails={fails}", flush=True)
             elif int(time.time()) % 1800 < cfg["check_sec"]:
-                print(f"[tts] 巡检(常规) vram={vram}MB slow={slow}", flush=True)
+                print(f"[tts] Inspeksi (reguler) vram={vram}MB slow={slow}", flush=True)
             if not (over or slow or fails >= 3):
                 engine.tts_health["state"] = "ok"
                 engine.tts_health["note"] = ""
@@ -259,23 +259,23 @@ async def _tts_health_loop():
             since = time.time() - (getattr(tts, "last_restart_at", 0) or 0)
             if since < cfg["cooldown_sec"]:
                 engine.tts_health["state"] = "throttled"
-                engine.tts_health["note"] = f"需重启但冷却中({int(since)}s/{cfg['cooldown_sec']}s)"
+                engine.tts_health["note"] = f"Perlu dimulai ulang namun sedang pendinginan ({int(since)}s/{cfg['cooldown_sec']}s)"
                 await asyncio.sleep(cfg["check_sec"])
                 continue
             if engine._speaking_now() or engine._song_playing or engine._chat_busy:
                 engine.tts_health["state"] = "deferred"
-                engine.tts_health["note"] = "她正在说/唱, 等空闲再重启"
+                engine.tts_health["note"] = "Dia sedang berbicara/bernyanyi, tunggu sampai dia bebas dan mulai kembali"
                 await asyncio.sleep(15)
                 continue
             why = []
             if over:
-                why.append(f"显存 {vram}MB >= {cfg['vram_mb_max']}")
+                why.append(f"Memori video {vram}MB >= {cfg['vram_mb_max']}")
             if slow:
-                why.append(f"最近 {cfg['slow_n']} 次合成都 > {cfg['slow_ms']}ms")
+                why.append(f"Baru-baru ini {cfg['slow_n']} Sintesis kedua > {cfg['slow_ms']}ms")
             if fails >= 3:
-                why.append(f"连续 {fails} 次合成失败")
+                why.append(f"terus menerus {fails} Sintesis gagal")
             reason = "; ".join(why)
-            print(f"[tts] ⚠ 触发自动重启 OmniVoice: {reason}", flush=True)
+            print(f"[tts] ⚠ Memicu restart otomatis OmniVoice: {reason}", flush=True)
             engine.tts_health["state"] = "restarting"
             engine.tts_health["note"] = reason
             ok = await asyncio.to_thread(_restart_omnivoice_sync)
@@ -290,43 +290,43 @@ async def _tts_health_loop():
                 "state": "ok" if ok else "error",
                 "restarts": tts.restart_count,
                 "last_restart_at": tts.last_restart_at,
-                "note": "已重启" if ok else "重启失败",
+                "note": "Dimulai ulang" if ok else "Gagal memulai ulang",
             })
-            print(f"[tts] {'✅ OmniVoice 已重启' if ok else '❌ OmniVoice 重启失败'}", flush=True)
+            print(f"[tts] {'✅ OmniVoice telah dimulai ulang' if ok else '❌ OmniVoice gagal memulai ulang'}", flush=True)
             try:
-                engine.tr_add("sys", (f"♻ TTS 服务已自愈重启（{reason}）" if ok
-                                      else "❌ TTS 服务重启失败，请手动检查"))
+                engine.tr_add("sys", (f"♻ Layanan TTS telah pulih dan dimulai kembali ({reason})" if ok
+                                      else "❌ Layanan TTS gagal restart, silakan periksa secara manual"))
             except Exception:                            # noqa: BLE001
                 pass
             await asyncio.sleep(60)
         except Exception as e:                           # noqa: BLE001
-            print(f"[tts] 看门狗异常(忽略): {type(e).__name__}: {e}", flush=True)
+            print(f"[tts] Pengecualian pengawas (diabaikan): {type(e).__name__}: {e}", flush=True)
             await asyncio.sleep(cfg["check_sec"])
 
 
 async def _tts_cache_gc_loop():
-    """gradio 客户端缓存兜底清理(详见 omnivoice.sweep_client_cache)。
-    启动即清一次, 之后每 30 分钟一次。为什么不能只靠合成后的逐个删:
-    `%TEMP%\\gradio` 与 D:\\speech-to-speech 那个语音桥(8765)**共用同一个目录**,
-    它下载的 wav 我们没机会删 → 这里按年龄兜底(>2 小时)。开销: 每 30 分钟一次目录遍历。"""
+    """Pembersihan cache klien Gradio (lihat omnivoice.sweep_client_cache untuk detailnya).
+ Hapus sekali saat startup dan setiap 30 menit setelahnya. Mengapa kita tidak bisa hanya mengandalkan penghapusan satu per satu setelah sintesis:
+ `%TEMP%\\gradio` dan D:\\speech-to-speech jembatan ucapan (8765)** berbagi direktori yang sama**,
+ Kami tidak memiliki kesempatan untuk menghapus wav yang diunduh → Berikut ini rinciannya berdasarkan usia (>2 jam). Overhead: Jalan direktori setiap 30 menit."""
     from .tts import omnivoice as _ov
     while True:
         try:
             n = await asyncio.to_thread(_ov.sweep_client_cache, 7200)
             if n:
-                print(f"[tts] 清理 gradio 客户端缓存: {n} 个超过 2 小时的旧文件", flush=True)
+                print(f"[tts] Bersihkan cache klien gradio: {n} file yang lebih lama dari 2 jam", flush=True)
         except Exception as e:  # noqa: BLE001
-            print(f"[tts] 缓存清理异常(忽略): {type(e).__name__}: {e}", flush=True)
+            print(f"[tts] Pengecualian pembersihan cache (diabaikan): {type(e).__name__}: {e}", flush=True)
         await asyncio.sleep(1800)
 
-print(f"[bridge] BUILD = {engine.BUILD} (进程加载的代码版本; 改代码后必须重启桥才生效)", flush=True)
+print(f"[bridge] BUILD = {engine.BUILD} (Versi kode dimuat oleh proses; jembatan harus dimulai ulang setelah mengubah kode agar dapat diterapkan)", flush=True)
 if LOG_PATH:
-    print(f"[bridge] 日志落盘 = {LOG_PATH}", flush=True)
+    print(f"penempatan log [jembatan] = {LOG_PATH}", flush=True)
 
 
 def _configure_vu() -> None:
-    """把当前配置(含切换后的 key)注入 Vidu 客户端 —— 每次打平台接口前都调,
-    空闲态也能查资产/积分, 且 key 切换立即对查询类接口生效。"""
+    """Suntikkan konfigurasi saat ini (termasuk kunci setelah peralihan) ke klien Vidu - sesuaikan setiap kali sebelum membuka antarmuka platform.
+ Aset/poin juga dapat diperiksa dalam keadaan menganggur, dan peralihan kunci segera berlaku pada antarmuka kueri."""
     vu.configure(appconf.load().get("vidu") or {})
 
 NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate"}
@@ -336,7 +336,7 @@ def err(status: int, msg: str) -> HTTPException:
     return HTTPException(status, msg)
 
 
-# ───────────────────────── 页面 ─────────────────────────
+# ─────────────────────────── Halaman ───────────────────────────
 
 @app.get("/")
 async def index():
@@ -350,8 +350,8 @@ async def stage():
 
 @app.get("/api/health")
 async def health():
-    """build = 当前进程加载的代码版本 —— 确认"改动是否真的生效/要不要重启桥"。
-    末尾四项是本场"断流/断续"取证(2026-10-10): 一次断流到底发生在哪一步。"""
+    """build = versi kode yang dimuat oleh proses saat ini - konfirmasikan "apakah perubahan benar-benar berlaku/apakah jembatan perlu dimulai ulang".
+ Empat item terakhir adalah pengumpulan bukti "intermiten/intermiten" di bidang ini (10-10-2026): pada tahap mana terjadi gangguan aliran."""
     sig = engine.sig
     return {"ok": True, "ts": time.time(), "phase": engine.phase,
             "build": engine.BUILD,
@@ -366,7 +366,7 @@ async def health():
             "log": str(LOG_PATH) if LOG_PATH else None}
 
 
-# ───────────────────────── 会话 ─────────────────────────
+# ────────────────────────── Percakapan ────────────────────────────
 
 class StartBody(BaseModel):
     model: str | None = None
@@ -380,19 +380,19 @@ class StartBody(BaseModel):
 
 @app.post("/api/live/start")
 async def live_start(body: StartBody | None = None):
-    _credits_state.update({"start": None, "spent": 0, "remain": None})   # 新一场: 积分基线重置
+    _credits_state.update({"start": None, "spent": 0, "remain": None})   # Game baru: pengaturan ulang poin dasar
     try:
         return await engine.start((body.model_dump(exclude_none=True) if body else {}))
     except RuntimeError as e:
-        engine.tr_add("sys", f"启动失败: {e}")
+        engine.tr_add("sys", f"Pengaktifan gagal: {e}")
         raise err(502, str(e)) from e
 
 
 @app.get("/api/live/status")
 async def live_status(since: int = -1):
     st = engine.status(since)
-    # 指令流水(2026-10-14): 舞台页画面中间偏右的"动作指令"特效用 —— 从弹幕里精简出的
-    # 指令滚动展示, 最近真正执行的那条高亮放大 + 小礼花。只读, 不影响任何主链路。
+    # Alur perintah (14-10-2026): Efek khusus "perintah aksi" di kanan tengah halaman panggung - disederhanakan dari komentar live
+    # Instruksi ditampilkan secara bergulir, dan instruksi yang terakhir dieksekusi disorot dan diperbesar + hadiah kecil. Hanya baca, tidak memengaruhi tautan utama mana pun.
     try:
         st["dm_feed"] = dm_router.cmd_feed()
     except Exception:                                # noqa: BLE001
@@ -410,7 +410,7 @@ async def live_stop():
     return await engine.stop("user_end")
 
 
-# ───────────────────────── 服务端录播(2026-10-23) ─────────────────────────
+# ??
 
 class RecordBody(BaseModel):
     enabled: bool
@@ -418,7 +418,7 @@ class RecordBody(BaseModel):
 
 @app.get("/api/record")
 async def record_get():
-    """开关状态 + 当前场次的录播进度。开关取 config(下次连线生效), 进度取引擎实时状态。"""
+    """Beralih status + kemajuan perekaman dan pemutaran sesi saat ini. Peralihan mengambil konfigurasi (berlaku saat Anda terhubung lagi), dan kemajuannya mengambil status mesin secara real-time."""
     conf = appconf.load().get("rtc") or {}
     return {"enabled": bool(conf.get("managed_recording")),
             "record_dir": conf.get("record_dir") or "",
@@ -427,11 +427,11 @@ async def record_get():
 
 @app.post("/api/record")
 async def record_set(body: RecordBody):
-    """开/关服务端录播。⚠ 建会话时才生效 —— 直播中切换要下一场才起作用。"""
+    """Mengaktifkan/menonaktifkan perekaman server. ⚠ Ini hanya berlaku ketika sesi dibuat - peralihan selama siaran langsung tidak akan berlaku hingga sesi berikutnya."""
     appconf.patch({"rtc": {"managed_recording": bool(body.enabled)}})
     conf = appconf.load().get("rtc") or {}
     return {"ok": True, "enabled": bool(conf.get("managed_recording")),
-            "note": "已保存；本场已连线的话，下一场生效"}
+            "note": "Disimpan; jika game saat ini terhubung, itu akan berlaku di game berikutnya"}
 
 
 class RecordFetchBody(BaseModel):
@@ -440,7 +440,7 @@ class RecordFetchBody(BaseModel):
 
 @app.post("/api/record/fetch")
 async def record_fetch(body: RecordFetchBody | None = None):
-    """手动再拉一次录播(自动等待超时/漏掉时用)。不传 live_id 就用最近一场。"""
+    """Menarik kembali rekaman secara manual (digunakan ketika batas waktu tunggu otomatis habis/hilang). Jika live_id tidak lolos, yang terbaru akan digunakan."""
     lid = (body.live_id if body else "") or ""
     return await engine.fetch_recording(lid)
 
@@ -452,26 +452,26 @@ async def interrupt():
 
 @app.post("/api/cmd/clear")
 async def cmd_clear():
-    """只清空待发的动作队列（不打断正在说的话）。"""
+    """Hapus hanya antrean tindakan yang tertunda (jangan menyela apa yang sedang dibicarakan)."""
     return {"ok": True, "cleared": engine.clear_actions()}
 
 
 @app.post("/api/cmd/stop")
 async def cmd_stop():
-    """停止动作：清空队列 + type7 打断当前播报。"""
+    """Hentikan tindakan: hapus antrian + type7 untuk menghentikan siaran saat ini."""
     return await engine.act_interrupt()
 
 
 @app.post("/api/act/interrupt")
 async def act_interrupt():
-    """⏹ 中断当前动作：清空待执行队列 + 停掉正在念的话（已在 Vidu 播的动作撤不回）。"""
+    """⏹ Interupsi tindakan saat ini: kosongkan antrian yang akan dieksekusi + hentikan apa yang Anda pikirkan (tindakan yang telah disiarkan di Vidu tidak dapat dibatalkan)."""
     try:
         return await engine.act_interrupt()
     except Exception as e:                          # noqa: BLE001
-        raise err(409, f"中断失败: {type(e).__name__}: {str(e)[:160]}") from e
+        raise err(409, f"Interupsi gagal: {type(e).__name__}: {str(e)[:160]}") from e
 
 
-# ───────────────────────── 对话 ─────────────────────────
+# ───────────────────────────Dialog ───────────────────────────
 
 class ChatBody(BaseModel):
     content: str
@@ -487,24 +487,24 @@ async def chat(body: ChatBody):
 
 class CmdBody(BaseModel):
     text: str
-    silent: bool = False      # 随机表演(2026-10-17): 不写字幕流/不亮特效/不计 Top10
+    silent: bool = False      # Performa acak (17-10-2026): tanpa streaming subtitle/tanpa efek khusus/tidak termasuk Top10
 
 
 @app.post("/api/cmd")
 async def vidu_cmd(body: CmdBody):
-    """快捷指令直通 Vidu(type9): 不经 LLM/TTS/队列, 她默默做动作。
-    ⭐ 手动路径不受任何时间闸限制(用户 2026-10-13 拍板)。
-    ⭐ 2026-10-16: 唱歌窗口内由 engine 侧做"最小间隔 + 最新优先合并"(防 Vidu 队列积压
-       → 症状"卡在一个动作一直做"); 返回值带 `deferred=True` 表示这条被合并/排队了。
-       手动登记(note_manual: 特效高亮 + 日志)已改为 engine 的 on_action_fire 回调,
-       在**真正发出**那一刻触发(见文件顶部 `engine.on_action_fire = ...`)。
-    ⭐ 2026-10-17: `silent=True`(随机表演) → source="random": 不写字幕流、不回调特效、
-       不计 Top10 —— 观众不该在画面上看到一串随机动作名。"""
+    """Perintah pintasan akses langsung ke Vidu (tipe 9): tanpa melalui LLM/TTS/antrian, dia melakukan tindakan secara diam-diam.
+ ⭐ Jalur manual tidak tunduk pada batasan gerbang waktu apa pun (disetujui pengguna pada 13-10-2026).
+ ⭐ 16-10-2026: Di jendela bernyanyi, sisi mesin melakukan "interval minimum + penggabungan prioritas terbaru" (untuk mencegah simpanan antrian Vidu
+ → Gejala "Terjebak dalam satu tindakan dan terus melakukannya"); Nilai yang dikembalikan dengan `deferred=True` berarti tindakan ini telah digabungkan/diantrekan.
+ Registrasi manual (note_manual: penyorotan efek khusus + log) telah diubah menjadi panggilan balik on_action_fire mesin.
+ Menyala pada saat sebenarnya dipancarkan (lihat `engine.on_action_fire = ...` di bagian atas file).
+ ⭐ 17-10-2026: `silent=True` (kinerja acak) → source="random": tidak ada aliran subtitle yang ditulis, tidak ada efek khusus yang dipanggil kembali,
+ Belum termasuk 10 Teratas - pemirsa tidak akan melihat sekumpulan nama tindakan acak di layar."""
     try:
         if body.silent:
             return await engine.cmd(body.text, source="random")
         r = await engine.cmd(body.text, source="manual")
-        dm_router.count(body.text)          # Top10 计数: 手点/直发输入框/确认条 都汇于此
+        dm_router.count(body.text)          # Hitungan 10 teratas: poin tangan/kotak masukan langsung/strip konfirmasi semuanya dikumpulkan di sini
         return r
     except RuntimeError as e:
         raise err(409, str(e)) from e
@@ -517,13 +517,13 @@ class DmToggleBody(BaseModel):
 
 @app.post("/api/dmcmd/toggle")
 async def dmcmd_toggle(body: DmToggleBody):
-    """自动匹配开关/模式(确认|auto)。关=恢复纯手点(2026-10-12 用户拍板)。"""
+    """Secara otomatis mencocokkan sakelar/mode (konfirmasi|otomatis). Mati = memulihkan poin tangan murni (keputusan pengguna pada 12-10-2026)."""
     return {"ok": True, "state": dm_router.set_config(enabled=body.enabled, mode=body.mode)}
 
 
 @app.get("/api/dmcmd/state")
 async def dmcmd_state():
-    """开关状态 + Top10(近1天) + 待确认列表(确认条轮询这个)。"""
+    """Ganti status + Top10 (hari terakhir) + daftar konfirmasi tertunda (bilah konfirmasi jajak pendapat ini)."""
     return dm_router.state()
 
 
@@ -535,7 +535,7 @@ class DmIdBody(BaseModel):
 async def dmcmd_confirm(body: DmIdBody):
     ok = dm_router.confirm(body.id)
     if not ok:
-        raise err(404, "待确认项不存在或已过期")
+        raise err(404, "Barang yang akan dikonfirmasi tidak ada atau telah habis masa berlakunya")
     return {"ok": True}
 
 
@@ -550,7 +550,7 @@ async def llm_reset():
     return {"ok": True}
 
 
-# ───────────────────────── 直接开口 / 点播 ─────────────────────────
+# ─────────────────────────── Berbicara secara langsung / putar audio ──────────────────────────
 
 class SayBody(BaseModel):
     text: str
@@ -590,14 +590,14 @@ def _song_dirs() -> list[pathlib.Path]:
 
 
 def _song_files() -> list[pathlib.Path]:
-    """单曲入歌单(2026-10-30): 不想整目录挂载时, 把具体文件列进 tts.song_files。"""
+    """Satu lagu ditambahkan ke daftar putar (30-10-2026): Jika Anda tidak ingin memasang seluruh direktori, tambahkan file tertentu ke tts.song_files."""
     raw = ((appconf.load().get("tts") or {}).get("song_files") or [])
     return [pathlib.Path(x) for x in raw if x]
 
 
 @app.get("/api/tts/files")
 async def tts_files():
-    """files_dir + song_dirs 全集; song_dirs 的文件带 lib 标记(只读歌单, 上传/删除仍限 files_dir)。"""
+    """files_dir + song_dirs koleksi lengkap; file song_dirs ditandai dengan lib (playlist read-only, upload/penghapusan masih terbatas pada files_dir)."""
     d = _files_dir()
     items = []
     seen = set()
@@ -614,7 +614,7 @@ async def tts_files():
                 items.append({"name": f.name, "size": f.stat().st_size,
                               "mtime": int(f.stat().st_mtime), "lib": sd.name})
                 seen.add(f.name)
-    # 单文件挂载(tts.song_files): 只收点名的, 不牵扯同目录其它文件
+    # Pemasangan file tunggal (tts.song_files): hanya menerima file bernama, tidak melibatkan file lain di direktori yang sama
     for sf in _song_files():
         if sf.is_file() and sf.suffix.lower() in _AUDIO_EXTS and sf.name not in seen:
             items.append({"name": sf.name, "size": sf.stat().st_size,
@@ -627,12 +627,12 @@ _AUDIO_EXTS = {".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aac", ".opus", ".webm"
 
 
 def _clean_upload_name(raw: str) -> str:
-    """尽量还原真实文件名; 处理四种形态:
-    1. 浏览器 FormData 正常 UTF-8 文件名(直接可用)
-    2. RFC 2047 编词(PowerShell 5.1 -Form 实测形态): =?utf-8?B?<base64>?=
-    3. RFC5987: filename*=utf-8''%E7%82%B9...
-    4. __utf-8_B_<base64>__ 包装(部分客户端变体, base64 里 / 和 = 被换成 _)
-    还原不了就退回时间戳名, 保证永远是合法音频文件名。"""
+    """Cobalah untuk mengembalikan nama file asli sebanyak mungkin; menangani empat bentuk:
+ 1. Browser FormData nama file UTF-8 normal (langsung tersedia)
+ 2. Kata-kata RFC 2047 (PowerShell 5.1 -Bentuk terukur): =?utf-8?B?<base64>?=
+ 3. RFC5987: nama file*=utf-8''%E7%82%B9...
+ 4. __utf-8_B_<base64>__ kemasan (beberapa varian klien, / dan = di base64 digantikan oleh _)
+ Jika tidak dapat dipulihkan, nama stempel waktu akan dikembalikan, memastikan bahwa itu akan selalu menjadi nama file audio yang sah."""
     import base64 as _b64
     import urllib.parse as _up
     name = (raw or "").strip()
@@ -664,19 +664,19 @@ def _clean_upload_name(raw: str) -> str:
     if not name:
         name = f"clip-{int(time.time())}"
     if pathlib.Path(name).suffix.lower() not in _AUDIO_EXTS:
-        name += ".wav"           # 扩展名丢了就补; ffmpeg 按 content 解码, 不看扩展名
+        name += ".wav"           # Jika ekstensi hilang, gantilah; ffmpeg menerjemahkan kode berdasarkan konten dan tidak melihat ekstensi.
     return name
 
 
 @app.post("/api/tts/upload")
 async def tts_upload(files: list[UploadFile] = File(...)):
-    """批量上传: 浏览器 <input multiple>/webkitdirectory 全部塞进 files 字段。"""
+    """Unggahan batch: <input multiple>/direktori webkit browser memasukkan semuanya ke dalam kolom file."""
     results = []
     for uf in files:
         name = _clean_upload_name(uf.filename or "")
         data = await uf.read()
         if len(data) > 200 * 1024 * 1024:
-            results.append({"file_name": name, "ok": False, "error": "文件过大(>200MB)"})
+            results.append({"file_name": name, "ok": False, "error": "File terlalu besar (>200MB)"})
             continue
         (_files_dir() / name).write_bytes(data)
         results.append({"file_name": name, "ok": True, "size": len(data)})
@@ -689,17 +689,17 @@ class ImportFolderBody(BaseModel):
 
 @app.post("/api/tts/import-folder")
 async def tts_import_folder(body: ImportFolderBody):
-    """把本机一个文件夹里的歌批量拷进点播目录(递归找音频, 平铺进来, 重名自动加序号)。"""
+    """Salin lagu-lagu dalam folder di mesin lokal ke direktori putar audio secara bertahap (temukan audio secara rekursif, masukkan, dan secara otomatis menambahkan nomor seri ke nama duplikat)."""
     src = pathlib.Path(body.path.strip().strip('"')).expanduser()
     if not src.is_dir():
-        raise err(400, f"文件夹不存在: {src}")
+        raise err(400, f"Foldernya tidak ada: {src}")
     dest_dir = _files_dir()
     found: list[pathlib.Path] = []
     for f in src.rglob("*"):
         if f.is_file() and f.suffix.lower() in _AUDIO_EXTS and not f.name.startswith("."):
             found.append(f)
     if not found:
-        raise err(400, "该文件夹(含子文件夹)里没有音频文件")
+        raise err(400, "Tidak ada file audio di folder ini (termasuk subfolder)")
 
     def do_copy() -> dict:
         imported = skipped = failed = 0
@@ -710,7 +710,7 @@ async def tts_import_folder(body: ImportFolderBody):
                 n = 2
                 stem, ext = f.stem, f.suffix.lower()
                 while dest.exists() and dest.stat().st_size != f.stat().st_size:
-                    dest = dest_dir / f"{stem} ({n}){ext}"   # 同名不同文件 → 加序号, 同名同大小 → 视为重复跳过
+                    dest = dest_dir / f"{stem} ({n}){ext}"   # File dengan nama yang sama dan ukuran berbeda → tambahkan nomor seri, file dengan nama dan ukuran yang sama → dianggap duplikat dan dilewati
                     n += 1
                     if n > 99:
                         break
@@ -732,30 +732,30 @@ async def tts_import_folder(body: ImportFolderBody):
 
 class DanmakuBody(BaseModel):
     text: str
-    priority: str = "normal"        # "vip" = 送礼观众的弹幕(优先取件, 守 VIP 间隔)
-    answer_only: bool = False       # True = 不复读弹幕, 只把 LLM 回答喂给数字人(托盘关"念弹幕"时)
-    nick: str = ""                  # 观众名/内容/平台: 给 LLM 打的标签(2026-10-10)
+    priority: str = "normal"        # "vip" = komentar live untuk pemberian hadiah kepada penonton (pengambilan prioritas, jaga interval VIP)
+    answer_only: bool = False       # Benar = tidak membaca komentar live lagi, hanya memberikan jawaban LLM ke avatar digital (saat baki ditutup "komentar live")
+    nick: str = ""                  # Nama audiens/konten/platform: Label untuk LLM (10-10-2026)
     content: str = ""
     platform: str = ""
-    # ---- 礼物合并感谢(2026-10-19): 采集器送礼时带 kind=gift + 结构化字段, 桥侧攒窗口 ----
-    kind: str = ""                  # "" 普通弹幕 / "gift" 礼物事件
-    gift_item: str = ""             # 礼物名(小星星/入团卡/跑车…)
-    gift_num: int = 1               # 数量
-    gift_value: int = 0             # 折算钻(采集器算好)
-    say_nick: str = ""              # 采集器已经缩写好的念法(桥侧兜底再缩一次)
+    # ---- Penggabungan Hadiah Terima Kasih (19-10-2026): Kolektor membawa jenis=hadiah + bidang terstruktur saat memberikan hadiah, dan jendela penyimpanan di sisi jembatan ----
+    kind: str = ""                  # "" Acara kado komentar live / "hadiah" biasa
+    gift_item: str = ""             # Nama hadiah (bintang kecil/kartu keanggotaan grup/mobil sport...)
+    gift_num: int = 1               # Kuantitas
+    gift_value: int = 0             # Konversi berlian (kolektor menghitungnya dengan baik)
+    say_nick: str = ""              # Kolektor telah menyingkat idenya (bagian bawah saku di sisi jembatan menyusut lagi)
 
 
 @app.post("/api/danmaku")
 async def danmaku(body: DanmakuBody):
-    """弹幕采集器转发口: 数字人主播模式。
-    · Stage B 弹幕→指令: 入指令队列(最新优先, 默认 5s 一跳, 2026-10-13 用户拍板节流),
-      worker 取最新一条跑 T0/T2 → 命中静默 type9 / 疑似进确认条; 其余照旧复读+LLM。
-    · 默认: 复读弹幕 → 再把 LLM 完整回答喂给数字人
-    · answer_only=true: 不复读, 只喂 LLM 回答(标签带上观众名/平台, 互动感更好)
-    永远返回 200, 结果在字段里(采集器可无脑转发):
-    ok/queued/reason=idle|empty|filtered|latest|vip。"""
+    """Port penerusan kolektor komentar live: mode avatar digital host.
+ · Tahap B komentar live → Perintah: Masuk ke antrian perintah (yang terbaru pertama, lompatan default 5 detik, pembatasan keputusan pengguna 13-10-2026),
+ Pekerja mengambil yang terbaru dan menjalankan T0/T2 → menekan tipe diam9 / diduga memasuki bilah konfirmasi; selebihnya masih berulang + LLM.
+ · Default: ulangi komentar live → lalu berikan jawaban lengkap LLM ke avatar digital
+ · jawaban_hanya=benar: Tidak perlu membaca ulang, hanya berikan jawaban LLM (beri tag dengan nama audiens/platform untuk interaksi yang lebih baik)
+ Selalu mengembalikan 200, hasilnya ada di lapangan (kolektor dapat meneruskannya tanpa berpikir):
+ ok/antrian/alasan=idle|kosong|difilter|terbaru|vip."""
     content = body.content or body.text
-    # 2026-10-19 礼物合并感谢: 采集器送礼时带 kind=gift → 进窗口, 不走走弹幕播报那条路
+    # 19-10-2026 Penggabungan hadiah terima kasih: Saat kolektor memberi hadiah, bawalah jenis=hadiah → Masuk ke jendela, jangan pergi ke jalan siaran komentar live
     if (body.kind or "").strip().lower() in ("gift", "gifts"):
         return await engine.enqueue_gift({"nick": body.nick, "say_nick": body.say_nick,
                                           "item": body.gift_item, "num": body.gift_num,
@@ -764,8 +764,8 @@ async def danmaku(body: DanmakuBody):
         dm_router.enqueue(body.nick, content)
     except Exception:                            # noqa: BLE001
         pass
-    # 2026-10-19 用户拍板「动作类弹幕不念、其他照旧」: 命中动作指令的弹幕不再复读原话
-    # (观众点的动作, 念出来像在念参数), 但仍照常让 LLM 接话 → 复用 answer_only 这条老通道。
+    # 19-10-2026 Tanggapan pengguna "komentar live pada kategori aksi tidak terbaca, yang lainnya sama": komentar live yang menekan perintah aksi tidak akan lagi membaca kata aslinya
+    # (Aksi klik penonton terdengar seperti membaca parameter), namun tetap biarkan LLM menjawab panggilan seperti biasa → gunakan kembali saluran lama hanya-jawab.
     silent_read = False
     try:
         silent_read = dm_router.looks_like_cmd(content)
@@ -784,15 +784,15 @@ class DeleteFileBody(BaseModel):
 @app.post("/api/tts/delete")
 async def tts_delete(body: DeleteFileBody):
     if not _FILE_RE.match(body.file_name or ""):
-        raise err(400, "file_name 非法")
+        raise err(400, "nama_file adalah ilegal")
     p = _files_dir() / body.file_name
     if p.is_file():
         p.unlink()
         return {"ok": True, "deleted": body.file_name}
-    raise err(404, f"不存在: {body.file_name}")
+    raise err(404, f"Tidak ada: {body.file_name}")
 
 
-# ───────────────────────── 声音 ─────────────────────────
+# ────────────────────────── Suara ──────────────────────────
 
 @app.get("/api/tts/voices")
 async def tts_voices():
@@ -812,7 +812,7 @@ class VoiceBody(BaseModel):
 async def tts_set_voice(body: VoiceBody):
     voices = engine._voices()
     if body.name not in voices:
-        raise err(400, f"音色不存在: {body.name}")
+        raise err(400, f"Nada tidak ada: {body.name}")
     appconf.patch({"tts": {"voice": body.name}})
     return {"ok": True, "voice": body.name}
 
@@ -827,14 +827,14 @@ async def tts_preview(body: PreviewBody):
     voices = engine._voices()
     preset = voices.get(body.voice) or engine._voice_preset()
     try:
-        pcm = await engine.tts.synth_pcm(body.text.strip() or "你好，这是音色试听。", preset)
+        pcm = await engine.tts.synth_pcm(body.text.strip() or "Halo, ini tes suara.", preset)
     except RuntimeError as e:
         raise err(502, str(e)) from e
     return Response(content=audio.wav_bytes(pcm), media_type="audio/wav",
                     headers=NO_CACHE)
 
 
-# ───────────────────────── 设置 ─────────────────────────
+# ────────────────────────── Pengaturan ────────────────────────────
 
 @app.get("/api/settings")
 async def settings_get():
@@ -844,9 +844,9 @@ async def settings_get():
 @app.post("/api/settings")
 async def settings_post(body: dict):
     merged = appconf.patch(body or {})
-    # 引擎里的 TTS 基址跟随配置
+    # Alamat dasar TTS di mesin mengikuti konfigurasi
     c = merged.get("tts") or {}
-    # provider 换了(omnivoice ↔ say) → 换一个 TTS 实例, 否则要重启桥才生效
+    # Penyedia telah diubah (omnivoice ↔ say) → Ubah instance TTS, jika tidak, bridge akan berlaku setelah restart
     if getattr(engine.tts, "provider", "omnivoice") != tts_provider(c):
         engine.tts = build_tts(c)
     else:
@@ -859,12 +859,12 @@ async def settings_reload():
     appconf.reload()
     c = appconf.load().get("tts") or {}
     if getattr(engine.tts, "provider", "omnivoice") != tts_provider(c):
-        engine.tts = build_tts(c)          # 手改 config.json 后热切 provider 也生效
+        engine.tts = build_tts(c)          # Setelah mengubah config.json secara manual, penyedia yang bersemangat juga akan berpengaruh.
     return {"ok": True, "settings": appconf.public()}
 
 
-# ───────────────────────── 专属会员(2026-11-01) ─────────────────────────
-# data/patrons.json: 手动维护的会员名单; 进场时由 reader 转发过来 → 播欢迎词。
+# ─────────────────────────── Anggota Eksklusif (01-11-2026) ──────────────────────────
+# data/patrons.json: Daftar anggota dipelihara secara manual; diteruskan oleh pembaca saat memasuki venue → memutar pidato selamat datang.
 
 class PatronJoinBody(BaseModel):
     nick: str = ""
@@ -902,7 +902,7 @@ async def patrons_list():
 
 @app.get("/api/patrons/ids")
 async def patrons_ids():
-    """给 reader 用: 只要昵称列表(进场时本地比对, 避免全量转发进场事件)。"""
+    """Untuk pembaca: hanya daftar nama panggilan (perbandingan lokal saat memasuki situs untuk menghindari penerusan acara masuk secara lengkap)."""
     items = _patrons_read()["items"]
     return {"nicks": [str(x.get("nick") or "").strip() for x in items if x.get("nick")],
             "uids": [str(x.get("uid") or "").strip() for x in items if x.get("uid")]}
@@ -929,10 +929,10 @@ async def patrons_save(body: PatronsSaveBody):
 
 @app.post("/api/patron/join")
 async def patron_join(body: PatronJoinBody):
-    """reader 转发: 名单里的会员进场 → 播欢迎词。"""
+    """pembaca meneruskan: Anggota dalam daftar memasuki tempat → memutar pidato selamat datang."""
     nick = (body.nick or "").strip()
     if not nick:
-        raise err(400, "nick 为空")
+        raise err(400, "nama panggilannya kosong")
     items = _patrons_read()["items"]
     hit = next((x for x in items
                 if str(x.get("nick") or "").strip() == nick
@@ -947,21 +947,21 @@ async def patron_join(body: PatronJoinBody):
 
 @app.post("/api/patron/welcome")
 async def patron_welcome(body: PatronJoinBody):
-    """手动测试: 强制给某个名字播一句欢迎词。"""
+    """Tes manual: Memaksakan pesan selamat datang ke nama tertentu."""
     if engine.phase != "live":
-        raise err(409, "先连线再试")
+        raise err(409, "Hubungkan dulu dan coba lagi")
     return await engine.welcome_patron((body.nick or "").strip(),
                                        uid=body.uid, note=body.note)
 
 
-# ───────────────────────── 固定编排(2026-11-01) ─────────────────────────
-# data/choreo.json: 多组动作序列 + 组内间隔 + 组间间隔。桥侧调度(不依赖页面)。
+# ────────────??
+# data/choreo.json : Beberapa grup urutan tindakan + interval dalam grup + interval antar grup. Penjadwalan sisi jembatan (tidak bergantung pada halaman).
 
 class ChoreoSaveBody(BaseModel):
     groups: list = []
     step_gap_s: float = 2.0
     group_gap_s: float = 15.0
-    step_order: str = "random"     # random=组内随机 / order=按顺序
+    step_order: str = "random"     # random=acak dalam grup / pesanan=urutan
 
 
 class ChoreoRunBody(BaseModel):
@@ -991,7 +991,7 @@ def _choreo_read() -> dict:
 def _choreo_write(d: dict) -> dict:
     import json as _json
     _choreo_path().write_text(_json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
-    # 引擎按 mtime 热读, 写完把缓存失效
+    # Mesin melakukan pembacaan panas menurut mtime, dan membuat cache tidak valid setelah menulis.
     engine._choreo_cfg_mtime = -1.0
     return d
 
@@ -1026,16 +1026,16 @@ async def choreo_start():
     d = _choreo_read()
     groups = [g for g in (d.get("groups") or []) if (g.get("steps") or [])]
     if not groups:
-        raise err(400, "编排里还没有动作组，先建一组")
+        raise err(400, "Belum ada kelompok aksi dalam pengaturan tersebut. Buat yang pertama.")
     if engine.phase != "live":
-        raise err(409, "先连线再开编排")
+        raise err(409, "Hubungkan terlebih dahulu dan kemudian mulai pengaturannya")
     if getattr(engine, "_song_random_on", False):
         pass
     engine._choreo_enabled = True
     engine._choreo_runs = 0
     engine._choreo_group = ""
     engine._choreo_step = 0
-    print(f"[choreo] 已启动 · {len(groups)} 组 · 组内 {d.get('step_gap_s')}s / 组间 {d.get('group_gap_s')}s",
+    print(f"[koreo] dimulai · {len(groups)} Grup · Dalam grup {d.get('step_gap_s')}s/antar kelompok {d.get('group_gap_s')}s",
           flush=True)
     return {"ok": True, "groups": len(groups)}
 
@@ -1043,19 +1043,19 @@ async def choreo_start():
 @app.post("/api/choreo/stop")
 async def choreo_stop():
     engine._choreo_enabled = False
-    print("[choreo] 已停止", flush=True)
+    print("[koreo] telah berhenti", flush=True)
     return {"ok": True, "runs": engine._choreo_runs}
 
 
 @app.post("/api/choreo/run_once")
 async def choreo_run_once(body: ChoreoRunBody):
-    """试跑某一组(不进循环, 方便调参数)。"""
+    """Uji coba grup tertentu (tanpa memasuki loop, akan lebih mudah untuk menyesuaikan parameter)."""
     d = _choreo_read()
     g = next((x for x in (d.get("groups") or []) if str(x.get("id")) == body.group_id), None)
     if not g:
-        raise err(404, f"没有这个动作组: {body.group_id}")
+        raise err(404, f"Tidak ada kelompok aksi seperti itu: {body.group_id}")
     if engine.phase != "live":
-        raise err(409, "先连线再试跑")
+        raise err(409, "Hubungkan terlebih dahulu lalu coba jalankan")
     gap = float(d.get("step_gap_s") or 2)
     try:
         min_gap = max(0.0, float((appconf.load().get("action") or {}).get("choreo_min_gap_s", 0)))
@@ -1072,7 +1072,7 @@ async def choreo_run_once(body: ChoreoRunBody):
         text = str(st.get("cmd") or "").strip()
         if not text:
             continue
-        # 与循环模式一致: 相邻两次发送至少间隔 min_gap, 免得堆在 Vidu 侧
+        # Konsisten dengan mode loop: interval antara dua pengiriman berturut-turut setidaknya min_gap, agar tidak menumpuk di sisi Vidu
         if min_gap > 0:
             _w = getattr(engine, "_act_last", 0.0) + min_gap - loop.time()
             while _w > 0:
@@ -1081,16 +1081,16 @@ async def choreo_run_once(body: ChoreoRunBody):
         try:
             await engine.cmd(text, source="choreo")
             n += 1
-            print(f"[choreo] 试跑 {n}/{len(g.get('steps') or [])} → {text}", flush=True)
+            print(f"[koreo] uji coba {n}/{len(g.get('steps') or [])} → {text}", flush=True)
         except Exception as e:                           # noqa: BLE001
-            raise err(400, f"第 {n + 1} 条发送失败: {str(e)[:100]}") from e
+            raise err(400, f"Tidak. {n + 1} Gagal mengirim: {str(e)[:100]}") from e
         await asyncio.sleep(max(0.3, float(st.get("gap_s") or gap)))
     return {"ok": True, "sent": n, "group": g.get("name") or g.get("id")}
 
 
-# ───────────────────────── 人设库(2026-10-29) ─────────────────────────
-# 多套人设并存: personas/<id>.json; config.llm.persona 指向当前那套。
-# llm.py 的 system_prompt() 会优先读它 —— 切人设不用改 config 里那一大段 prompt。
+# ??
+# Beberapa kumpulan persona hidup berdampingan: personas/<id>.json; config.llm.persona menunjuk ke set saat ini.
+# system_prompt() dari llm.py akan membacanya terlebih dahulu - tidak perlu mengubah sebagian besar prompt di konfigurasi saat mengubah karakter.
 
 class PersonaSelBody(BaseModel):
     id: str = ""
@@ -1114,8 +1114,8 @@ async def personas_list():
     act = _per.get(cur) if cur else None
     return {"ok": True, "active": cur, "items": items,
             "dir": str(_per.DIR),
-            # 当前人设的完整提示词 —— 设置里那个「人设 system」文本框要显示它,
-            # 否则会一直显示旧的全局 llm.system_prompt(表现为"选了小汐还写着小雅")
+            # Kata prompt lengkap dari karakter saat ini - kotak teks "sistem karakter" di pengaturan akan menampilkannya.
+            # Jika tidak, llm.system_prompt global lama akan selalu ditampilkan (ditampilkan sebagai "Kina dipilih dan Kina ditulis")
             "prompt": (act or {}).get("system_prompt") or "",
             "prompt_chars": len((act or {}).get("system_prompt") or "")}
 
@@ -1126,10 +1126,10 @@ async def personas_select(body: PersonaSelBody):
     pid = (body.id or "").strip()
     d = _per.get(pid)
     if not d:
-        raise err(404, f"人设不存在: {pid}")
+        raise err(404, f"Persona tidak ada: {pid}")
     appconf.patch({"llm": {"persona": pid}})
-    print(f"[persona] 已切换到 {pid}（{d.get('name')}）· {len(d.get('system_prompt') or '')} 字", flush=True)
-    # 提示词换了 → 之前的对话记忆没意义了, 清掉免得串味
+    print(f"[persona] beralih ke {pid} ({d.get('name')}) · {len(d.get('system_prompt') or '')} karakter", flush=True)
+    # Kata cepat telah diubah → Ingatan percakapan sebelumnya tidak ada artinya, hapus untuk menghindari kebingungan.
     try:
         engine.llm.reset_history()
     except Exception:                            # noqa: BLE001
@@ -1151,18 +1151,18 @@ async def personas_save(body: PersonaSaveBody):
 async def personas_delete(pid: str):
     from . import personas as _per
     if _per.active_id(appconf.load()) == pid:
-        raise err(409, "不能删当前正在用的人设，先切到别的")
+        raise err(409, "Anda tidak dapat menghapus profil yang sedang digunakan, beralihlah ke profil lain terlebih dahulu")
     ok = _per.delete(pid)
     if not ok:
-        raise err(404, f"人设不存在: {pid}")
+        raise err(404, f"Persona tidak ada: {pid}")
     return {"ok": True, "deleted": pid}
 
 
-# ───────────────────────── 动作库 ─────────────────────────
+# ────────────────────────── Perpustakaan tindakan ────────────────────────────
 
 @app.get("/api/actions/libs")
 async def actions_libs():
-    _configure_vu()                      # 空闲态也要注入 key(否则 _headers KeyError: api_key → 500)
+    _configure_vu()                      # Kunci juga harus dimasukkan dalam keadaan idle (jika tidak, _headers KeyError: api_key → 500)
     try:
         return await vu.list_action_libraries()
     except RuntimeError as e:
@@ -1224,21 +1224,21 @@ async def actions_delete(lib_id: str, action_id: str):
         raise err(502, str(e)) from e
 
 
-# ───────────────────────── 形象资产库(实时版同款) ─────────────────────────
+# ─────────────────────────── Pustaka aset gambar (sama dengan versi real-time) ────────────────────────────
 
 def _avatar_item(it: dict) -> dict:
     return {"id": str(it.get("id") or ""),
-            "name": it.get("name") or ("形象" + str(it.get("id"))[-4:]),
+            "name": it.get("name") or ("gambar" + str(it.get("id"))[-4:]),
             "image": it.get("image_uri") or "", "status": it.get("status") or "",
             "created_at": it.get("created_at") or ""}
 
 
-# ───────────────────────── 参考图(type11 prompt_operation) ─────────────────────────
-# 2026-10-17 接入(交接笔记): 会话内发 type=11 就能换装 / 拿起指定商品 / 换背景,
-# **同一条会话、1 积分/秒不变、信令不额外计费**。三条实测铁律:
-#   ① 成功**没有回执**(数秒内画面自己变), 失败才回 type=14; 服务端**不去重** → 别重发
-#   ② 换装**不要传 kind**、图里**不能有人脸**; 商品 kind=object; 背景 kind=background
-#   ③ 上一张还挂着时新切换常静默不生效 → 先 remove 再等 15~20s(页面已自动这么做)
+# ────────────────────────── Gambar referensi (operasi_prompt type11) ───────────────────────────
+# 17-10-2026 Akses (catatan serah terima): Jenis pengiriman=11 dalam sesi untuk berganti pakaian/mengambil produk yang ditentukan/mengubah latar belakang,
+# **Untuk sesi yang sama, 1 titik/detik tetap tidak berubah, dan tidak ada biaya tambahan untuk sinyal**. Tiga hukum besi terukur:
+#   ① Berhasil **tidak ada respons** (layar akan berubah secara otomatis dalam beberapa detik), kegagalan hanya akan mengembalikan tipe=14; server **tidak menghapus duplikat** → jangan mengirim ulang
+#   ② Mohon jangan mengirimkan jenis saat berganti pakaian, dan tidak boleh ada wajah di gambar**; jenis produk=objek; jenis latar belakang=latar belakang
+#   ③ Ketika yang sebelumnya masih hang, saklar baru akan selalu diam dan tidak akan berpengaruh → hapus dulu lalu tunggu 15 ~ 20 detik (halaman telah melakukan ini secara otomatis)
 
 REFS_DIR = ROOT / "refs"
 
@@ -1249,7 +1249,7 @@ def _ctype_of(p: pathlib.Path) -> str:
 
 
 def _decode_data_url(uri: str) -> tuple[bytes, str] | None:
-    """data:image/png;base64,xxx → (bytes, ctype); 不是 data URL 返回 None。"""
+    """data:gambar/png;base64,xxx → (byte, ctype); bukan URL data dan mengembalikan Tidak Ada."""
     m = re.match(r"^data:(image/[\w.+-]+)?;base64,(.*)$", uri, re.S | re.I)
     if not m:
         return None
@@ -1261,11 +1261,11 @@ def _decode_data_url(uri: str) -> tuple[bytes, str] | None:
 
 
 class PromptImage(BaseModel):
-    image_uri: str = ""      # ssupload:?id=… 短链 / data:image/*;base64,… / https 公网地址
-    ref_name: str = ""       # 或 refs/ 里的文件名(端点内上传拿短链)
-    image_id: str = ""       # 留空自动生成; 单次内不可重复
-    kind: str = ""           # object / background；**换装请留空**(实测更稳)
-    user_text: str = ""      # 自然语言描述, 很关键: 「给数字人换上这件毛衣」
+    image_uri: str = ""      # ssupload:?id=… tautan pendek / data:image/*;base64,… / https alamat jaringan publik
+    ref_name: str = ""       # Atau nama file di refs/ (unggah tautan pendek di titik akhir)
+    image_id: str = ""       # Biarkan kosong untuk menghasilkan secara otomatis; tidak dapat diulangi dalam satu waktu
+    kind: str = ""           # objek/latar belakang; **Silakan kosongkan untuk mengganti pakaian** (tes sebenarnya lebih stabil)
+    user_text: str = ""      # Deskripsi bahasa alami sangat penting: "Pakai sweter ini di avatar digital"
 
 
 class PromptBody(BaseModel):
@@ -1274,62 +1274,62 @@ class PromptBody(BaseModel):
 
 
 async def _upload_local(p: pathlib.Path) -> str:
-    """本机图片 → 三步上传拿 ssupload 短链(平台才取得到)。"""
+    """Gambar lokal → Unggah tautan pendek ssupload dalam tiga langkah (hanya diperoleh di platform)."""
     _configure_vu()
     try:
         return await vu.upload_bytes(p.read_bytes(), _ctype_of(p))
     except RuntimeError as e:
-        raise err(502, f"参考图上传失败: {str(e)[:160]}") from e
+        raise err(502, f"Gagal mengunggah gambar referensi: {str(e)[:160]}") from e
 
 
 async def _prepare_uri(it: PromptImage, idx: int) -> str:
-    """把一张参考图变成**服务端取得到**的地址。
+    """Ubah gambar referensi menjadi alamat yang diperoleh server.
 
-    ⚠️ 2026-10-17 事故: 用户把 Explorer「复制路径」的 `"C:\\...\\扇子.jpg"` 粘进了地址框,
-        旧代码**不校验就放行** → Vidu 回 prompt_operation_ack success=false、画面不变。
-        现在: 引号自动剥掉; **本机绝对路径直接读盘上传成短链**; 认不出的地址一律 400 说清支持哪些形式。"""
+ ⚠️ Insiden 17-10-2026: Pengguna menempelkan `"C:\\...\\fan.jpg"` dari "jalur salin" Explorer ke dalam kotak alamat.
+ Kode lama **dirilis tanpa verifikasi** → Vidu mengembalikan prompt_operation_ack sukses=false dan layar tetap tidak berubah.
+ Sekarang: tanda kutip secara otomatis dihilangkan; **Jalur absolut mesin lokal dibaca langsung dari disk dan diunggah ke tautan pendek**; alamat yang tidak dikenal akan selalu 400. Harap jelaskan format mana yang didukung."""
     raw = (it.image_uri or "").strip().strip('"').strip("'").strip()
     if not raw and (it.ref_name or "").strip():
-        p = REFS_DIR / pathlib.Path(it.ref_name.strip()).name       # 防目录穿越
+        p = REFS_DIR / pathlib.Path(it.ref_name.strip()).name       # Mencegah penjelajahan direktori
         if not p.is_file():
-            raise err(404, f"refs/ 里没有 {it.ref_name}")
+            raise err(404, f"Tidak dalam referensi/ {it.ref_name}")
         return await _upload_local(p)
     if not raw:
-        raise err(400, "每张参考图都要有 image_uri 或 ref_name")
+        raise err(400, "Setiap gambar referensi harus memiliki image_uri atau ref_name")
     if raw.startswith("data:"):
         dec = _decode_data_url(raw)
         if not dec:
-            raise err(400, f"第 {idx + 1} 张 data URL 解析失败")
+            raise err(400, f"Tidak. {idx + 1} Penguraian URL data gagal")
         data, ctype = dec
         _configure_vu()
         try:
-            return await vu.upload_bytes(data, ctype)                # 转短链: 不受 WS 16MB 限制
+            return await vu.upload_bytes(data, ctype)                # Konversikan ke tautan pendek: tidak dibatasi oleh WS 16MB
         except RuntimeError as e:
-            raise err(502, f"参考图上传失败: {str(e)[:160]}") from e
-    # 本机文件路径(绝对路径 / UNC / file://) → 读盘上传
+            raise err(502, f"Gagal mengunggah gambar referensi: {str(e)[:160]}") from e
+    # Jalur file lokal (jalur absolut / UNC / file://) → baca unggahan disk
     if re.match(r"^[A-Za-z]:[\\/]", raw) or raw.startswith("\\\\") or raw.startswith("file://"):
         p = pathlib.Path(raw[len("file://"):] if raw.startswith("file://") else raw)
         if not p.is_absolute():
             p = REFS_DIR / p.name
         if not p.is_file():
-            raise err(404, f"本机找不到这个文件: {p}")
+            raise err(404, f"File ini tidak dapat ditemukan di mesin ini: {p}")
         return await _upload_local(p)
     if raw.startswith(("http://127.0.0.1", "http://localhost")):
-        raise err(400, "平台取不到本机回环地址, 请用 ssupload 短链 / data URL / 公网地址 / 本机文件路径")
+        raise err(400, "Platform tidak dapat memperoleh alamat loopback lokal, silakan gunakan tautan pendek ssupload/URL data/alamat jaringan publik/jalur file lokal")
     if raw.startswith("ssupload:") or raw.startswith(("http://", "https://")):
         return raw
-    raise err(400, "参考图地址不支持（支持: 本机文件路径 / refs 文件名 / ssupload 短链 / data:base64 / 公网 http(s)）")
+    raise err(400, "Alamat gambar referensi tidak didukung (didukung: jalur file lokal / nama file ref / tautan pendek ssupload / data:base64 / jaringan publik http(s))")
 
 
 @app.get("/api/prompt")
 async def prompt_state():
-    """当前参考图状态(给页面显示"已挂什么")。"""
+    """Status gambar referensi saat ini (menampilkan "apa yang telah digantung" di halaman)."""
     return {"ok": True, **engine.prompt_state()}
 
 
 @app.post("/api/prompt")
 async def prompt_op(body: PromptBody):
-    """会话内切换/清除参考图(type=11): 换装 / 拿起指定商品 / 换背景。"""
+    """Ganti/hapus gambar referensi dalam sesi (tipe=11): ganti pakaian/ambil produk tertentu/ganti latar belakang."""
     op = (body.op_type or "switch").strip().lower()
     if op == "remove":
         try:
@@ -1337,11 +1337,11 @@ async def prompt_op(body: PromptBody):
         except RuntimeError as e:
             raise err(409, str(e)) from e
     if op != "switch":
-        raise err(400, "op_type 只支持 switch / remove")
+        raise err(400, "op_type hanya mendukung peralihan/penghapusan")
     if not body.images:
-        raise err(400, "switch 至少需要 1 张参考图")
+        raise err(400, "saklar memerlukan setidaknya 1 gambar referensi")
     if len(body.images) > 3:
-        raise err(400, "单次最多 3 张参考图")
+        raise err(400, "Maksimum 3 gambar referensi sekaligus")
     used: set[str] = set()
     images: list[dict] = []
     now = int(time.time())
@@ -1349,7 +1349,7 @@ async def prompt_op(body: PromptBody):
         uri = await _prepare_uri(it, i)
         iid = (it.image_id or "").strip() or f"ref-{now}-{i + 1}"
         if iid in used:
-            raise err(400, f"image_id 单次内不可重复: {iid}")
+            raise err(400, f"image_id tidak dapat diulang dalam satu waktu: {iid}")
         used.add(iid)
         item: dict = {"image_uri": uri, "image_id": iid[:128]}
         if (it.kind or "").strip():
@@ -1365,7 +1365,7 @@ async def prompt_op(body: PromptBody):
 
 @app.get("/api/refs")
 async def refs_list():
-    """refs/ 目录里可用的参考图(商品图/服装图/背景图放这儿, /api/prompt 用 ref_name 引用)。"""
+    """Gambar referensi tersedia di direktori refs/ (gambar produk/gambar pakaian/gambar latar belakang ditempatkan di sini, /api/prompt direferensikan dengan ref_name)."""
     REFS_DIR.mkdir(parents=True, exist_ok=True)
     items = []
     for p in sorted(REFS_DIR.iterdir()):
@@ -1376,7 +1376,14 @@ async def refs_list():
 
 @app.get("/api/avatars")
 async def avatars_list():
-    """账号资产清单 + 当前配置用的是哪个。"""
+    """Daftar aset akun + mana yang saat ini dikonfigurasi."""
+    conf = appconf.load()
+    cur = conf.get("avatar") or {}
+    vidu = conf.get("vidu") or {}
+    if not str(vidu.get("api_key") or "").strip() or "isi kunci" in str(vidu.get("api_key") or ""):
+        return {"items": [], "current_avatar_id": str(cur.get("avatar_id") or ""),
+                "current_image_uri": cur.get("image_uri") or "",
+                "note": "Isi vidu.api_key di Pengaturan untuk memuat aset Vidu."}
     _configure_vu()
     try:
         out, page = [], 0
@@ -1388,8 +1395,7 @@ async def avatars_list():
                 break
             page += 1
     except RuntimeError as e:
-        raise err(502, f"拉取资产失败: {str(e)[:200]}") from e
-    cur = appconf.load().get("avatar") or {}
+        raise err(502, f"Gagal menarik aset: {str(e)[:200]}") from e
     return {"items": out,
             "current_avatar_id": str(cur.get("avatar_id") or ""),
             "current_image_uri": cur.get("image_uri") or ""}
@@ -1397,22 +1403,22 @@ async def avatars_list():
 
 @app.post("/api/avatars/upload")
 async def avatars_upload(file: UploadFile):
-    """传图 → 三步上传拿 ssupload 短链 → 平台注册成形象资产。"""
+    """Unggah gambar → Unggah dalam tiga langkah ssupload tautan pendek → Daftarkan sebagai aset gambar di platform."""
     data = await file.read()
     if not data:
-        raise err(400, "空文件")
+        raise err(400, "berkas kosong")
     if len(data) > 20 * 1024 * 1024:
-        raise err(400, "图片超过 20MB")
+        raise err(400, "Gambar melebihi 20 MB")
     ctype = file.content_type or "image/png"
     if not ctype.startswith("image/"):
-        raise err(400, f"只收图片, 收到 {ctype}")
+        raise err(400, f"Hanya gambar, diterima {ctype}")
     _configure_vu()
     try:
         uri = await vu.upload_bytes(data, ctype)
-        name = _clean_upload_name(file.filename or "").rsplit(".", 1)[0][:20] or "我的形象"
+        name = _clean_upload_name(file.filename or "").rsplit(".", 1)[0][:20] or "gambar saya"
         created = await vu.create_avatar(uri, name)
     except RuntimeError as e:
-        raise err(502, f"建形象失败: {str(e)[:200]}") from e
+        raise err(502, f"Pembuatan gambar gagal: {str(e)[:200]}") from e
     item = created.get("avatar") or created.get("item") or created
     return {"ok": True, "id": str(item.get("id") or item.get("avatar_id") or ""),
             "name": item.get("name") or name, "uri": uri}
@@ -1425,9 +1431,9 @@ class AvatarUseBody(BaseModel):
 
 @app.post("/api/avatars/use")
 async def avatars_use(body: AvatarUseBody):
-    """启用某个资产(avatar_id)或临时图(image_uri); 两者互斥, 引擎 image_uri 优先所以必须清另一个。"""
+    """Aktifkan aset (avatar_id) atau gambar sementara (image_uri); keduanya saling eksklusif, mesin image_uri diutamakan sehingga yang lain harus dihapus."""
     if not body.avatar_id and not body.image_uri:
-        raise err(400, "avatar_id / image_uri 至少一项")
+        raise err(400, "avatar_id / image_uri setidaknya satu")
     patch: dict = {"avatar": {}}
     if body.avatar_id:
         patch["avatar"] = {"avatar_id": body.avatar_id.strip(), "image_uri": None}
@@ -1447,11 +1453,11 @@ async def avatars_delete(body: AvatarDeleteBody):
     try:
         await vu.delete_avatar(body.avatar_id.strip())
     except RuntimeError as e:
-        raise err(502, f"删除失败: {str(e)[:200]}") from e
+        raise err(502, f"Penghapusan gagal: {str(e)[:200]}") from e
     return await avatars_list()
 
 
-# ───────────────────────── Vidu API Key 管理(额度用完换号) ─────────────────────────
+# ────────────??
 
 def _key_name(key: str) -> str:
     return key[-8:] if len(key) > 8 else key
@@ -1462,7 +1468,7 @@ def _vidu_keys() -> list[str]:
     keys = [k for k in (vidu.get("api_keys") or []) if isinstance(k, str) and k]
     active = vidu.get("api_key") or ""
     if active and active not in keys:
-        keys.insert(0, active)               # 当前生效的 key 永远在列表里
+        keys.insert(0, active)               # Kunci yang valid saat ini selalu ada dalam daftar
     return keys
 
 
@@ -1475,7 +1481,7 @@ def _keys_view() -> dict:
 
 @app.get("/api/vidu/keys")
 async def vidu_keys_get():
-    """首次访问把当前 key 落进备用列表(以后切走还能切回来)。"""
+    """Saat pertama kali Anda berkunjung, kunci saat ini akan dimasukkan ke dalam daftar cadangan (Anda dapat mengalihkannya kembali nanti)."""
     vidu = appconf.load().get("vidu") or {}
     active = vidu.get("api_key") or ""
     stored = vidu.get("api_keys") or []
@@ -1487,8 +1493,8 @@ async def vidu_keys_get():
 class ViduKeyBody(BaseModel):
     action: str                      # add | activate | delete
     key: str = ""
-    name: str = ""                   # key 尾8位
-    activate: bool = True            # add 时是否立即启用
+    name: str = ""                   # kunci 8 digit terakhir
+    activate: bool = True            # Apakah akan segera mengaktifkannya saat menambahkan
 
 
 @app.post("/api/vidu/keys")
@@ -1496,7 +1502,7 @@ async def vidu_keys_post(body: ViduKeyBody):
     if body.action == "add":
         key = body.key.strip()
         if not key.startswith("vda_") or len(key) < 16:
-            raise err(400, "key 格式不对: 应以 vda_ 开头")
+            raise err(400, "Format kunci salah: harus dimulai dengan vda_")
         keys = _vidu_keys()
         if key not in keys:
             keys.append(key)
@@ -1508,20 +1514,20 @@ async def vidu_keys_post(body: ViduKeyBody):
     if body.action == "activate":
         target = next((k for k in _vidu_keys() if _key_name(k) == body.name), "")
         if not target:
-            raise err(404, "备用列表里没有这个 key")
+            raise err(404, "Kunci ini tidak ada dalam daftar cadangan")
         appconf.patch({"vidu": {"api_key": target}})
         return {"ok": True, **_keys_view()}
     if body.action == "delete":
         active = (appconf.load().get("vidu") or {}).get("api_key") or ""
         if body.name == _key_name(active):
-            raise err(400, "不能删除当前生效的 key, 先切到别的")
+            raise err(400, "Kunci yang aktif saat ini tidak dapat dihapus. Beralih ke kunci lain terlebih dahulu.")
         appconf.patch({"vidu": {"api_keys": [k for k in _vidu_keys()
                                              if _key_name(k) != body.name]}})
         return {"ok": True, **_keys_view()}
-    raise err(400, f"未知 action: {body.action}")
+    raise err(400, f"Tindakan tidak diketahui: {body.action}")
 
 
-# ───────────────────────── 其他 ─────────────────────────
+# ────────────────────────── Lainnya ────────────────────────────
 
 @app.get("/api/credits")
 async def credits():

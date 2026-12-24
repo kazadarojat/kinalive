@@ -1,16 +1,16 @@
-"""dm_router.py — 弹幕→指令 自动触发路由(Stage B, 2026-10-12 用户拍板)。
+"""dm_router.py — komentar live → perintah secara otomatis memicu perutean (Tahap B, keputusan pengguna 12-10-2026).
 
-漏斗:
-  T0 本地匹配  归一化(去称呼/请求壳/量词/语气词) + 别名表 → 动作名命中, 零 token 零延迟
-  预筛        启发式判断弹幕"像不像指令", 不过的不花 T2
-  T2 编译器    独立 LLM 调用(无历史, flash+thinking disabled, 纯 JSON): 槽位白名单
-              (吃X/喝X/拿出X + 外表封闭集) + 红线正则双重拦截 → fire|none|deny
-  模式(用户定稿) off=纯手点 | confirm=T0直发+T2结果进确认条 | auto=T2结果也直发
-  护栏        全局冷却(cooldown_s, 仅自动触发), 红线, 疑似队列(确认条, 180s 过期)
-  Top10       触发即计数, 按天分桶落盘 tools/dm-stats.json, 排序取近 1 天(1 天滚动)
+Corong:
+ Normalisasi pencocokan lokal T0 (hapus judul/permintaan shell/quantifier/modal partikel) + tabel alias → nama tindakan tercapai, nol token nol penundaan
+ Penilaian heuristik pra-penyaringan komentar live "Apakah itu terlihat seperti sebuah instruksi", tetapi tidak memerlukan biaya T2
+ Panggilan LLM mandiri kompiler T2 (tidak ada riwayat, flash+pemikiran dinonaktifkan, JSON murni): daftar putih slot
+ (makan X/minum X/mengambil X + penampilan set tertutup) + intersepsi ganda reguler garis merah → api|tidak ada|tolak
+ Mode (diselesaikan oleh pengguna) off=Pilihan murni | konfirmasi=T0 dikirim langsung + Hasil T2 dikirim langsung ke bilah konfirmasi | auto=T2 hasilnya juga langsung dikirim
+ Pendinginan global pagar pembatas (cooldown_s, hanya dipicu secara otomatis), garis merah, dugaan antrian (bilah konfirmasi, kedaluwarsa 180 detik)
+ 10 teratas dihitung saat dipicu, dimasukkan ke dalam tools/dm-stats.json berdasarkan hari, diurutkan berdasarkan 1 hari terakhir (1 hari bergulir)
 
-铁律: 指令静默不出声、不进对话记忆; 主聊天 LLM 永远看不到本模块的任何调用;
-     T2 与聊天是两个独立调用, prompt cache 按前缀各存各份互不干扰。
+Aturan besinya: perintahnya diam dan tidak masuk ke memori dialog; obrolan utama LLM tidak akan pernah melihat panggilan apa pun ke modul ini;
+ T2 dan obrolan adalah dua panggilan independen. Cache prompt menyimpan salinan terpisah berdasarkan awalan tanpa mengganggu satu sama lain.
 """
 from __future__ import annotations
 
@@ -33,48 +33,50 @@ except Exception:                                    # pragma: no cover
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ALIAS_PATH = ROOT / "tools" / "dm-aliases.json"
 STATS_PATH = ROOT / "tools" / "dm-stats.json"
-# 过滤词表(2026-10-19 外置): 预筛词/前缀/尾词/红线/道具包装/T0 子串约束都在这里,
-# 改词不必重启桥(按 mtime 热读), 缺项回落本文件里的内置默认值。
+# Filter daftar kata (eksternal 2026-10-19): kata-kata yang telah disaring sebelumnya/awalan/akhiran/garis merah/kemasan prop/batasan substring T0 semuanya ada di sini,
+# Tidak perlu memulai ulang jembatan saat mengubah kata (tekan mtime hot reading), dan item yang hilang akan kembali ke nilai default bawaan dalam file ini.
 FILTER_PATH = ROOT / "tools" / "dm-filter.json"
 
-# 外表/发型封闭集(用户拍板: 只允许这几个, 不开放自由发挥)
-STATIC_NAMES = ["双马尾", "高马尾", "扎丸子头", "编辫子", "反戴棒球帽",
-                "戴上蝴蝶结发夹", "拿出墨镜戴上", "涂口红"]
+# Set tertutup penampilan/gaya rambut (keputusan pengguna: hanya ini yang diperbolehkan, tidak terbuka untuk permainan bebas)
+STATIC_NAMES = ["rambut kuncir dua", "rambut kuncir tinggi", "rambut sanggul", "rambut kepang",
+                "topi baseball terbalik", "jepit pita rambut", "kenakan kacamata hitam", "oleskan lipstik"]
 
-# 红线(用户点名: 脱衣/换装/泳装类绝不进直播间; 其余沿用人设审核红线)
+# Garis merah (dinamai berdasarkan pengguna: kategori membuka baju/berpakaian/pakaian renang tidak akan dimasukkan ke ruang live; selebihnya akan mengikuti garis merah ulasan karakter)
 REDLINE_RES = [
-    r"[脱换穿][一条件套个]?(衣|衣服|裤|袜子?|裙子|装|泳装|泳衣|比基尼|内衣|胸罩|丝袜|鞋)",
-    r"泳装|泳衣|比基尼|裸(体|露)|脱光|色情|开腿|胸罩|内衣|援交|卖淫",
-    r"政治|国家领导|主席|政府|赌博|赌钱|赌场|毒品|吸毒|枪支|自杀|自残",
+    r"(?i)\b(?:lepas|buka|tanggal|ganti|pakai)\b.*\b(?:baju|celana|kaus kaki|rok|kostum|baju renang|bikini|pakaian dalam|bra|stoking|sepatu)\b",
+    r"(?i)\b(?:baju renang|bikini|telanjang|bugil|porno|pornografi|vulgar|buka kaki|bra|pakaian dalam|prostitusi|jual diri)\b",
+    r"(?i)\b(?:politik|presiden|pemerintah|menteri|partai|pemilu|judi|perjudian|kasino|narkoba|narkotika|senjata|bunuh diri|menyakiti diri|menyilet)\b",
 ]
 
-# 请求壳(预筛用) + 前缀剥离表(逐个试, 剥到剥不动) + 尾词表(量词/语气/疑问尾)
+# Shell permintaan (untuk pra-penyaringan) + tabel pengupasan awalan (coba satu per satu, pengupasan hingga tidak ada lagi) + tabel kata ekor (pengukur/suasana hati/ekor pertanyaan)
 SHELL_RE = re.compile(
-    r"(可以[^。！？?！]{0,8}吗|能不能|给我?|来一?[个份只条颗点]|来个|求一?个?|麻烦|请你?|帮忙|"
-    r"表演|展示|看一下?|看看|整[个来]|安排|要不要|想不想看?|我想|我要)")
-PREFIXES = ["我想看", "我想要", "我想来", "我想", "我要看", "我要", "给我来", "给我",
-            "来一个", "来个", "来一份", "来只", "来条", "来颗", "来点", "来段", "来发个",
-            "求一个", "求个", "求", "麻烦你", "麻烦", "请你", "请", "帮忙", "表演",
-            "展示", "看一下", "看看", "整一个", "整个", "安排", "上一个", "想要",
-            "想看", "想听", "可以", "能不能", "发个"]
-TAIL_WORDS = ["一个", "一下", "一次", "一份", "呗", "吧", "啊", "呀", "嘛", "哦", "嗯", "啦",
-              "咯", "哟", "么", "捏", "谢谢", "好嘛", "好不好", "行吗", "可以吗", "看看",
-              "瞧瞧", "吗", "呢"]
-CALL_RE = re.compile(r"^(小雅|雅雅|雅宝|小汐|汐汐|汐宝|主播|宝(贝)?|老婆|姐姐|妹妹|美女)[,，、!！?？\s~]*")
+    r"(?:\b(?:bisa|boleh|mau|ingin|pengen|tolong|bantu|ayo|minta|coba)\b.*\b(?:lihat|tunjukkan|tampilkan|lakuin|peragakan|nyanyi|nari)\b|"
+    r"\b(?:aku|saya)\s+(?:mau|ingin|pengen)\b|\b(?:bisa|boleh)\s+tidak\b)", re.I)
+PREFIXES = ["aku mau lihat", "aku ingin lihat", "aku mau", "aku ingin", "saya mau lihat", "saya mau", "saya ingin",
+            "pengen lihat", "pengen", "mau lihat", "mau", "ingin lihat", "ingin", "tolong dong", "tolong", "coba",
+            "boleh", "bisa", "bisakah", "minta", "beri", "berikan", "kasih", "tunjukkan", "tunjukan", "perlihatkan",
+            "peragakan", "lakukan", "tampilkan", "buatkan", "keluarkan", "ambil"]
+TAIL_WORDS = ["dong", "deh", "sih", "nih", "tuh", "ya", "yah", "kok", "kan", "lho", "loh", "kak", "kakak", "kina",
+              "sayang", "please", "tolong", "makasih", "terima kasih", "sekali", "sebentar", "liat", "lihat"]
+CALL_RE = re.compile(r"^(kina|kin|kak kina|host|kak|kakak|sayang|cantik)[,\s!?~]*", re.I)
 
-# 复合指令的"先后连接词"(2026-10-19 引入, 2026-10-20 回放后收紧):
-#   只认**真的把两个动作串起来**的词。「先 / 再 / 完了 / 最后」一律不算 ——
-#   它们在日常聊天里到处都是("先不要发""再开发""唱歌做完了吗"), 一算就误判。
-SEQ_RE = re.compile(r"(然后|接着|随后|之后|紧跟着|再来)")
+# "Penghubung berurutan" dari instruksi gabungan (diperkenalkan pada 19-10-2026, diperketat setelah diputar pada 20-10-2026):
+#   Hanya kata-kata yang benar-benar merangkai dua tindakan yang dipertimbangkan. "Pertama/kemudian/selesai/akhirnya" tidak akan dihitung——
+#   Mereka ada di mana-mana dalam obrolan sehari-hari ("Jangan posting dulu", "Kembangkan nanti", "Apakah kamu sudah selesai bernyanyi?"), dan mereka salah menilai pada pandangan pertama.
+SEQ_RE = re.compile(r"\b(lalu|kemudian|setelah itu|sesudah itu|selanjutnya|terus|lanjutan)\b", re.I)
 
-# 预筛: 命中任一动词/名词线索才进 T2(保护成本), 命中不了当闲聊
+# Pra-penyaringan: Hanya jika Anda menekan petunjuk kata kerja/kata benda apa pun Anda akan memasuki T2 (biaya perlindungan), jika Anda tidak menekannya, Anda akan mengobrol.
 PREFILTER_WORDS = [
-    "吃", "喝", "拿", "戴", "脱", "换", "穿", "表演", "展示", "来一", "来个", "求个", "来份",
-    "看一下", "看看", "比心", "飞吻", "亲", "抱抱", "跳舞", "唱歌", "点头", "摇头", "挥手",
-    "转圈", "敬礼", "加油", "关注", "响指", "卖萌", "生气", "哭", "笑一个", "撒娇", "扭",
-    "托腮", "思考", "点赞", "拍手", "眨", "wink", "伸爪", "搓", "揉", "擦", "抹", "戳",
-    "举牌", "叉腰", "投降", "委屈", "无聊", "伤心", "难过", "夸", "打赏", "礼物", "马尾",
-    "丸子头", "辫子", "帽子", "猫", "狗", "西瓜", "奶茶", "咖啡", "可乐",
+    "makan", "minum", "ambil", "keluarkan", "pakai", "kenakan", "lepas", "ganti", "tampil", "tunjukkan",
+    "tunjukan", "perlihatkan", "peragakan", "lakukan", "coba", "minta", "lihat", "tonton", "hati", "cium",
+    "peluk", "menari", "tari", "nyanyi", "lagu", "angguk", "geleng", "lambaikan", "putar", "balik",
+    "hormat", "semangat", "ikut", "follow", "jentik", "jari", "manja", "lucu", "marah", "kesal",
+    "tangis", "sedih", "senyum", "tertawa", "tawa", "julur", "lidah", "malu", "tepuk", "kedip",
+    "wink", "regang", "gosok", "usap", "ketuk", "angkat", "plakat", "pinggul", "menyerah", "mengeluh",
+    "bosan", "puji", "dukung", "hadiah", "kuncir", "sanggul", "kepang", "topi", "pita", "kucing",
+    "anjing", "kura", "hamster", "burung", "ikan", "bunga", "kopi", "teh", "soda", "semangka",
+    "lolipop", "es", "burger", "ponsel", "jam", "cermin", "lipstik", "kacamata", "jaket", "mahkota",
+    "pipa", "bersin", "bisik", "gugup", "kuku", "jepit", "selfie",
 ]
 
 
@@ -82,63 +84,63 @@ def _now() -> float:
     return time.time()
 
 
-# 时间闸豁免(用户 2026-10-13 拍板): 手动手点/手动批准不受任何时间限制;
-# 反过来, 手动动作会登记进"刚做过", 压制自动路径的重复触发。
+# Pengecualian gerbang waktu (keputusan pengguna pada 13-10-2026): Poin tangan manual/persetujuan manual tidak tunduk pada batas waktu apa pun;
+# Pada gilirannya, tindakan manual akan didaftarkan sebagai "baru saja selesai", menekan pemicuan berulang pada jalur otomatis.
 MANUAL_SOURCES = ("confirm", "manual", "vip", "choreo")
 AUTO_SOURCES = ("t0", "t2", "t2k", "trust")
 
 
 
 def _ts() -> str:
-    """日志时间戳(2026-10-31): 出问题时要能按时间对账(此前业务日志没有时间)。"""
+    """Stempel waktu log (31-10-2026): Jika terjadi masalah, rekonsiliasi harus berdasarkan waktu (sebelumnya log bisnis tidak punya waktu)."""
     return time.strftime("%H:%M:%S")
 
 class DanmakuRouter:
     def __init__(self) -> None:
         self.engine = None
-        self._fetch_names = None              # async () -> list[str] (桥注入)
-        self._conf_get = None                 # () -> dict (桥注入 appconf)
-        self._names: set[str] = set()         # 库内动作名(动态刷新)
-        self._dict: dict[str, str] = {}       # 匹配词 → 发送文本
+        self._fetch_names = None              # async() -> list[str] (injeksi jembatan)
+        self._conf_get = None                 # () -> dict (injeksi jembatan appconf)
+        self._names: set[str] = set()         # Nama tindakan di perpustakaan (penyegaran dinamis)
+        self._dict: dict[str, str] = {}       # cocokkan kata → kirim teks
         self._aliases: dict[str, list[str]] = {}
         self._t2_sem = asyncio.Semaphore(2)
         self._last_fire = 0.0
-        self._last_fired_text = ""            # 刚做过的动作(suggest 的"刚做过"用)
-        self._fire_hist: dict[str, float] = {}   # 动作→最近触发时刻(逐动作记账)
-        self._fire_count: dict[str, int] = {}    # 动作→本场累计触发次数(递增窗口用)
-        self._last_suggest = 0.0              # 新建议限速(6s 内最多 1 条新的, 防确认条刷屏)
-        self._trusted: dict[str, int] = {}    # 指令→用户确认次数(≥2 自动执行, 逐条信任)
+        self._last_fired_text = ""            # Tindakan yang baru saja Anda lakukan (gunakan "baru saja dilakukan" dalam "menyarankan")
+        self._fire_hist: dict[str, float] = {}   # Tindakan → waktu pemicu terbaru (menghitung berdasarkan tindakan)
+        self._fire_count: dict[str, int] = {}    # Tindakan → Jumlah kumulatif pemicu di bidang ini (untuk jendela kenaikan)
+        self._last_suggest = 0.0              # Batas kecepatan baru yang disarankan (maksimum 1 kecepatan baru dalam 6 detik, untuk mencegah bilah konfirmasi menyegarkan layar)
+        self._trusted: dict[str, int] = {}    # Instruksi → jumlah konfirmasi pengguna (≥2 dijalankan secara otomatis, dipercaya satu per satu)
         self._pending: list[dict] = []
         self._next_id = 1
-        # 弹幕指令缓冲(2026-10-19 用户反馈"洪峰时只处理最后一条"后改造):
-        # 原来单槽"最新覆盖" —— 一个 4s 周期里观众发 8 条不同指令, 只处理最后 1 条,
-        # 其余静默消失且不记账。现在留最近 8 条: 每拍**全扫一遍 T0(零成本)**, 命中的
-        # 按到达顺序发; 只有不确定的那 1 条才花 T2, 预算超出的计数丢弃。
+        # Buffer perintah komentar live (direnovasi setelah umpan balik pengguna 2026-10-19 bahwa "hanya yang terakhir diproses selama periode puncak"):
+        # Ternyata slot tunggal "cakupan terbaru" - dalam siklus 4 detik, pemirsa mengirimkan 8 instruksi berbeda, dan hanya instruksi terakhir yang diproses.
+        # Sisanya menghilang secara diam-diam dan tidak diperhitungkan. Sekarang simpan 8 item terbaru: Pindai semuanya untuk setiap pengambilan gambar, T0 (tanpa biaya)**, tekan
+        # Kirim sesuai urutan kedatangan; hanya yang tidak pasti yang menghabiskan T2, dan jumlah yang melebihi anggaran dibuang.
         self._inbox: collections.deque = collections.deque(maxlen=8)
-        self._inbox_dropped = 0               # 队列满被挤掉的条数(诊断)
-        self._t2_skipped = 0                  # 因 T2 预算/无命中被跳过的条数(诊断)
-        # ---- 过滤词表热读(外置 tools/dm-filter.json) ----
+        self._inbox_dropped = 0               # Banyaknya antrian yang terjepit pada saat antrian penuh (diagnosis)
+        self._t2_skipped = 0                  # Jumlah item yang dilewati karena anggaran T2/tidak ada item yang tercapai (diagnostik)
+        # ---- Filter kosakata bacaan panas (alat eksternal/dm-filter.json) ----
         self._filt_mtime = -1.0
         self._filt_data: dict = {}
-        # ── 指令流水(2026-10-14 用户要求: 画面中间偏右的"动作指令"特效) ──
-        #    recent: 最近若干条"从弹幕里精简出来的指令"(含被闸门拦下/拒绝的), 供滚动展示
-        #    last:   最近一次**真正执行**的动作(供高亮放大 + 小礼花)
+        # ── Alur perintah (permintaan pengguna 2026-10-14: efek khusus "Perintah tindakan" di kanan tengah layar) ──
+        #    terbaru: Beberapa "perintah terbaru yang disederhanakan dari komentar live" (termasuk yang diblokir/ditolak oleh gerbang) untuk tampilan gulir
+        #    terakhir: tindakan terbaru **yang sebenarnya dijalankan** (untuk sorotan + hadiah kecil)
         self._cmd_feed: collections.deque = collections.deque(maxlen=24)
         self._last_cmd: dict = {}
         self.stats: dict = {"days": {}}
         self._dirty = False
 
-    # 2026-10-20 用户要求: 画面右侧那圈"动作指令"特效是给**观众**看的 —— 只该滚观众自己发的弹幕
-    # 被翻译成指令、然后被选中的过程。手动点的快捷指令、🎲 随机表演的动作、以及程序直接发给 Vidu
-    # 的东西都**不该出现在上面**(观众会以为是自己发的)。
+    # 20-10-2026 Permintaan pengguna: Efek khusus "perintah tindakan" dalam lingkaran di sisi kanan layar ditujukan untuk **penonton** - hanya komentar live yang diposting oleh penonton itu sendiri yang boleh di-scroll
+    # Proses diterjemahkan menjadi instruksi dan kemudian dipilih. Pintasan yang diklik secara manual, tindakan yang dilakukan secara acak, dan program dikirim langsung ke Vidu
+    # Seharusnya tidak ada yang muncul di sana (penonton akan mengira itu diposting oleh Anda).
     _FEED_HIDDEN_SOURCES = ("manual", "random")
 
     def _feed_add(self, kind: str, text: str, name: str = "", source: str = "") -> None:
-        """记一条指令流水。kind: cand(提取出的候选) / fire(已执行) / suggest(进确认条) / deny(红线拒绝)。
-        只做记账, 任何异常都不影响主链路。"""
+        """Ingat alur instruksi. jenis: cand (kandidat yang diekstraksi) / fire (eksekusi) / saran (bilah konfirmasi) / tolak (penolakan garis merah).
+ Hanya akuntansi yang dilakukan, pengecualian apa pun tidak akan memengaruhi tautan utama."""
         try:
             if str(source or "").lower() in self._FEED_HIDDEN_SOURCES:
-                return                      # 手点/随机表演: 不进特效
+                return                      # Performa praktis/acak: tanpa efek khusus
 
             item = {"kind": kind, "text": (text or "").strip()[:24],
                     "name": (name or "").strip()[:24], "source": source,
@@ -150,13 +152,13 @@ class DanmakuRouter:
             pass
 
     def cmd_feed(self) -> dict:
-        """给舞台页特效用: {"last": 最近执行的动作, "recent": 指令流水}。"""
+        """Berikan efek khusus pada halaman panggung: {"last": tindakan yang paling baru dijalankan, "recent": alur perintah}."""
         try:
             return {"last": dict(self._last_cmd), "recent": list(self._cmd_feed)}
         except Exception:                            # noqa: BLE001
             return {"last": {}, "recent": []}
 
-    # ──────────── 初始化 / 后台任务 ────────────
+    # ──────────── Inisialisasi/Tugas Latar Belakang ─────────────
 
     def init(self, engine, fetch_names=None, conf_get=None) -> None:
         self.engine = engine
@@ -175,7 +177,7 @@ class DanmakuRouter:
             c = dict(self._conf_get() or {})
         except Exception:
             c = {}
-        # 同动作递增窗口(2026-10-14 用户拍板: 原 120/600/1800 太长 → 12/60/180)
+        # Jendela tambahan tindakan yang sama (keputusan pengguna 14-10-2026: asli 120/600/1800 terlalu panjang → 60/12/180)
         wins = c.get("same_action_windows") or [12, 60, 180]
         try:
             wins = [max(0, int(x)) for x in list(wins)[:3]]
@@ -185,13 +187,13 @@ class DanmakuRouter:
             wins.append(wins[-1] if wins else 12)
         return {"enabled": bool(c.get("enabled", False)),
                 "mode": (c.get("mode") or "confirm").strip().lower(),
-                # ⭐ cooldown_s / same_action_windows 支持 0 = 关闭(2026-10-16 用户拍板:
-                #    "取消掉动作冷却, 有些动作观众就是喜欢看") —— 下限放开到 0, 别再夹到 2。
+                # ⭐ cooldown_s / same_action_windows support 0 = ditutup (16-10-2026 Keputusan pengguna:
+                #    "Batalkan cooldown aksi, ada beberapa aksi yang hanya disukai penonton") - turunkan batas bawah ke 0, dan jangan jepit ke 2.
                 "cooldown_s": max(0, int(c.get("cooldown_s", 4))),
                 "read_interval_s": max(2, int(c.get("read_interval_s", 4))),
                 "same_action_windows": wins}
 
-    # ──────────── 词典 / 归一化 / T0 ────────────
+    # ──────────── Kamus / Normalisasi / T0 ────────────
 
     def _load_aliases(self) -> None:
         try:
@@ -203,10 +205,11 @@ class DanmakuRouter:
     def _rebuild_dict(self) -> None:
         d: dict[str, str] = {}
         for n in list(self._names) + self._statics():
-            d[n] = n
+            d[n.lower()] = n
         for target, arr in (self._aliases or {}).items():
             for a in (arr or []):
-                d.setdefault(a, target)
+                d.setdefault(str(a).lower(), target)
+                d.setdefault(target.lower(), target)
         self._dict = d
 
     async def _name_refresh_loop(self) -> None:
@@ -217,16 +220,16 @@ class DanmakuRouter:
                     if names and set(names) != self._names:
                         self._names = set(names)
                         self._rebuild_dict()
-                        print(f"[dmcmd] 动作词表已刷新: {len(names)} 条", flush=True)
+                        print(f"[dmcmd] Kosakata tindakan telah disegarkan: {len(names)} Artikel", flush=True)
             except Exception as e:                   # noqa: BLE001
-                print(f"[dmcmd] 动作词表刷新失败(下轮重试): {e}", flush=True)
+                print(f"[dmcmd] Penyegaran daftar kata tindakan gagal (coba lagi putaran berikutnya): {e}", flush=True)
             await asyncio.sleep(600)
 
-    # ──────────── 过滤词表(外置 tools/dm-filter.json, 按 mtime 热读) ────────────
+    # ──────────── Filter daftar kata (alat eksternal/dm-filter.json, tekan waktu untuk membaca panas) ────────────
 
     def _filt(self) -> dict:
-        """读 tools/dm-filter.json。任何失败都回落空 dict → 各 getter 用内置默认值,
-        词表坏了绝不影响直播主链路。改文件即热生效(下一次取值), 不用重启桥。"""
+        """Baca alat/dm-filter.json. Setiap kegagalan mengembalikan dict nol → setiap pengambil menggunakan nilai default bawaan,
+ Jika daftar kata rusak, tidak akan mempengaruhi link utama siaran langsung. Perubahan pada file akan segera berlaku (saat berikutnya nilai diambil), tanpa memulai ulang jembatan."""
         try:
             m = FILTER_PATH.stat().st_mtime
         except OSError:
@@ -237,11 +240,11 @@ class DanmakuRouter:
                 if m:
                     data = json.loads(FILTER_PATH.read_text(encoding="utf-8")) or {}
             except Exception as e:                       # noqa: BLE001
-                print(f"[dmcmd] 过滤词表读取失败(回落内置默认): {e}", flush=True)
+                print(f"[dmcmd] Gagal membaca kosakata filter (kembali ke default bawaan): {e}", flush=True)
                 data = {}
             self._filt_data = data
             self._filt_mtime = m
-            self._rebuild_dict()                          # 静态外观集可能变了
+            self._rebuild_dict()                          # Kumpulan tampilan statis dapat berubah
         return self._filt_data
 
     def _fw(self) -> list[str]:
@@ -292,25 +295,25 @@ class DanmakuRouter:
     def _prop_cfg(self) -> dict:
         return self._filt().get("prop_wrap") or {}
 
-    # ──────────── 归一化 / T0 ────────────
+    # ──────────── Normalisasi / T0 ─────────────
 
     def _normalize(self, text: str) -> str:
-        t = (text or "").strip()
+        t = (text or "").strip().lower()
         for _ in range(3):
             t2 = CALL_RE.sub("", t).strip()
             if t2 == t:
                 break
             t = t2
-        t = re.sub(r"[。，,、!！?？~～.。\s]", "", t)
+        t = re.sub(r"[.,!?~;:\s]", "", t)
         prefixes, tails = self._prefixes(), self._tails()
-        for _ in range(len(prefixes)):            # 前缀壳: 剥到剥不动
+        for _ in range(len(prefixes)):            # Awalan cangkang: kupas sampai tidak bisa dikupas lagi
             for p in prefixes:
                 if t.startswith(p) and len(t) > len(p):
                     t = t[len(p):]
                     break
             else:
                 break
-        for _ in range(6):                        # 尾部量词/语气/疑问尾: 剥到剥不动
+        for _ in range(6):                        # Pengukur ekor/suasana hati/ekor pertanyaan: kupas sampai tidak bisa dikupas
             for w in tails:
                 if t.endswith(w) and len(t) > len(w):
                     t = t[: -len(w)]
@@ -320,11 +323,11 @@ class DanmakuRouter:
         return t.strip()
 
     def match(self, content: str) -> str | None:
-        """T0: 返回应发送的指令文本, 未命中返回 None。
-        2026-10-13 收紧: ≤2 字短词(唱歌/关注/加油/猫)只整句精确命中 —— 观众
-        「你唱歌真好听」这类评价句曾因子串包含被误触发开唱; ≥3 字才做子串匹配。
-        2026-10-19 再加约束: 子串命中还要满足「整句够短」或「命中片段占整句够大」,
-        否则「拿出手机看看我小蛋糕」这种长句会被"小蛋糕"骗走。"""
+        """T0: Mengembalikan teks perintah yang harus dikirim, mengembalikan Tidak Ada jika tidak dipukul.
+ 13-10-2026 Pengetatan: ≤2 kata kata-kata pendek (nyanyikan/perhatikan/ayolah/kucing) hanya tepat mengenai seluruh kalimat —— Penonton
+ Kalimat evaluasi seperti "Kamu bernyanyi dengan sangat indah" telah salah dipicu untuk mulai bernyanyi jika mengandung substring; hanya ≥3 kata yang dapat digunakan untuk pencocokan substring.
+ 19-10-2026 Batasan tambahan: hit substring juga harus memenuhi "seluruh kalimat cukup pendek" atau "fragmen hit menempati seluruh kalimat cukup besar",
+ Jika tidak, kalimat panjang seperti "Keluarkan ponselmu dan lihat kue kecilku" akan tertipu oleh "kue kecil"."""
         try:
             cfg = self._match_cfg()
             n = self._normalize(content)
@@ -342,16 +345,16 @@ class DanmakuRouter:
                     best, best_len, best_key = target, len(k), k
             if best is None:
                 return None
-            # 疑问/否定语境不直发(2026-10-20 回放发现「为什么不能站起来」「没站起来啊」
-            #   「这次应该不会站起来了吧」都被当成了指令) —— 这类交给 T2 判。
+            # Pertanyaan/konteks negatif tidak diposting secara langsung (20-10-2026 Tayangan ulang ditemukan "Mengapa kamu tidak bisa berdiri" "Saya tidak berdiri"
+            #   "Kamu tidak boleh berdiri kali ini" semuanya dianggap sebagai instruksi) - tipe ini diserahkan pada T2.
             pos = n.find(best_key)
-            if pos > 0 and re.search(r"(为什么|怎么|为啥|是不是|会不会|能不能|不能|不要|不会|别|没|不)$",
-                                     n[max(0, pos - 3):pos]):
+            if pos > 0 and re.search(r"(mengapa|kenapa|bagaimana|gimana|apakah|bisa|boleh|jangan|tidak|nggak|gak|belum|bukan)$",
+                                     n[max(0, pos - 18):pos], re.I):
                 return None
-            if pos > 0 and re.search(r"[吗呢？?]$", n):
+            if pos > 0 and re.search(r"\?$", n):
                 return None
-            # 归一化会把句尾「吗/呢」剥掉, 所以疑问句要用**原文**再判一次
-            if pos > 0 and re.search(r"[吗呢？?]\s*$", (content or "").strip()):
+            # Normalisasi akan menghilangkan “is/it” di akhir kalimat, sehingga kalimat interogatif harus dinilai kembali menggunakan **asli**
+            if pos > 0 and re.search(r"\?\s*$", (content or "").strip()):
                 return None
             if len(n) <= cfg["max_chars"] or (best_len / max(1, len(n))) >= cfg["min_ratio"]:
                 return best
@@ -360,8 +363,8 @@ class DanmakuRouter:
             return None
 
     def match_all(self, text: str) -> list[tuple[int, str]]:
-        """按出现顺序返回**所有**命中的 (位置, 动作目标)。用于复合指令判定。
-        长键优先、区间不重叠 —— 「拿出墨镜戴上」不会在里面再算一遍「戴上」。"""
+        """Mengembalikan **semua** pukulan (posisi, target tindakan) dalam urutan tampilan. Digunakan untuk penilaian perintah gabungan.
+ Prioritas kunci panjang, interval tidak tumpang tindih - "Keluarkan kacamata hitam dan kenakan" tidak akan dihitung sebagai "pakai" lagi."""
         try:
             n = self._normalize(text)
             if not n:
@@ -391,38 +394,38 @@ class DanmakuRouter:
             return []
 
     def _strip_shell(self, content: str) -> str:
-        """去开头称呼 + 去请求壳, 但**保留标点与顺序** —— 复合指令要原样交给 Vidu
-        (用户实测: 直接把「先戴上墨镜，然后涂口红」发进输入框, Vidu 会连着做两个动作)。"""
+        """Hapus judul awal + buka untuk meminta shell, tetapi **pertahankan tanda baca dan urutannya** - perintah gabungan harus diserahkan ke Vidu apa adanya
+ (Tes pengguna: Cukup masukkan "pakai kacamata hitam dulu, lalu oleskan lipstik" langsung ke dalam kotak masukan, dan Vidu akan melakukan dua tindakan secara berurutan)."""
         t = (content or "").strip()
         t = CALL_RE.sub("", t).strip()
         prefixes = self._prefixes()
         for _ in range(len(prefixes)):
             for p in prefixes:
                 if t.startswith(p) and len(t) > len(p):
-                    t = t[len(p):].lstrip(" ，,、!！~")
+                    t = t[len(p):].lstrip(" ,!?~")
                     break
             else:
                 break
         return t.strip()[:120]
 
     def _negated_at(self, n: str, pos: int) -> bool:
-        """命中点前面是不是否定/劝阻(「不要再跳舞了」「先别哭」)。
-        ⚠ 不能用"整句含别"判断: 「把头发**别**到耳朵后」的"别"是动词。"""
-        pre = n[max(0, pos - 3):pos]
-        if re.search(r"(别|不要|不用|甭|莫|不许|不准)$", pre):
+        """Apakah titik sasaran didahului dengan penolakan/keputusan (“Berhenti menari”, “Jangan menangis dulu”).
+ ⚠ Tidak bisa dinilai dari "seluruh kalimat mengandung perbedaan": "bie" dalam "menjepit rambut **di belakang telinga" adalah kata kerja."""
+        pre = n[max(0, pos - 18):pos]
+        if re.search(r"(jangan|tidak|nggak|gak|gausah|tak|bukan|stop|berhenti)\s*$", pre, re.I):
             return True
-        return bool(re.match(r"(别|不要|不用|甭|莫|不许|不准)", n))
+        return bool(re.match(r"(jangan|tidak|nggak|gak|gausah|tak|bukan|stop|berhenti)\b", n, re.I))
 
     def _strip_symbols(self, t: str) -> str:
-        """去掉 [捂脸]/[比心]/[看] 这类表情标签和 emoji —— 2026-10-20 回放发现
-        它们会被别名表当成动作命中(「站起来[捂脸]」变成两个动作), 必须清掉再判。"""
+        """Hapus tag ekspresi dan emoji seperti [penutup wajah]/[hati]/[tampilan] - 20-10-2026 Replay Discovery
+ Mereka akan terkena meja alias sebagai tindakan ("Berdiri [menutup muka]" menjadi dua tindakan), dan harus diselesaikan sebelum diadili."""
         s = re.sub(r"\[[^\]]{1,10}\]", "", t or "")
         s = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200d]", "", s)
         return re.sub(r"\s{2,}", " ", s).strip()
 
     def composite(self, content: str) -> str | None:
-        """① 复合指令直通(2026-10-19): 一句里要 ≥2 个不同动作 → 整句原样交给 Vidu。
-        原来 T0 只会挑最长的一个命中、T2 又只许输出单条, 所以「先戴墨镜再涂口红」必丢一半。"""
+        """① Pass-through perintah majemuk (19-10-2026): Harus ada ≥2 tindakan berbeda dalam satu kalimat → seluruh kalimat diserahkan kepada Vidu apa adanya.
+ Ternyata T0 hanya akan memilih yang terpanjang untuk dipukul, dan T2 hanya dapat menghasilkan satu baris, jadi "pakai kacamata hitam dulu, baru lipstik" akan kehilangan setengahnya."""
         try:
             cfg = self._composite_cfg()
             if not cfg["enabled"]:
@@ -435,15 +438,15 @@ class DanmakuRouter:
             targets = [t for _, t in hits]
             enough = len(targets) >= cfg["min_actions"]
             seq = bool(SEQ_RE.search(clean))
-            # 2026-10-20 回放实测修正(两轮): 光"≥2 个动作词"会把吐槽句当指令
-            # (「咋突然唱歌还吃汉堡了」「感谢我关注吧」「唱歌做完了吗」「站起来[捂脸]」)。
-            # 现在只有三种结构放行:
-            #   ① 真连接词(然后/接着/随后/之后) + ≥1 个动作
-            #   ② 以动作开场 + ≥2 个动作 + 整句 ≤16 字 + 动作之间没有废话词 + 不是疑问/否定
-            #   ③ 请求壳(给我/能不能/看一下…) + ≥2 个动作 + 整句 ≤30 字 + 不是疑问
+            # 20-10-2026 Koreksi pengukuran pemutaran (dua putaran): Hanya "≥2 kata tindakan" yang akan menganggap keluhan sebagai perintah
+            # (“Kenapa kamu tiba-tiba bernyanyi dan makan hamburger?” “Terima kasih atas perhatianku” “Apakah kamu sudah selesai bernyanyi?” “Berdiri [tutupi wajahmu]”).
+            # Saat ini hanya tiga struktur yang dirilis:
+            #   ① Konjungsi sejati (kemudian/kemudian/sesudah/sesudah) + ≥1 tindakan
+            #   ② Mulailah dengan tindakan + ≥2 tindakan + seluruh kalimat ≤16 kata + tidak ada kata yang tidak masuk akal di antara tindakan + bukan pertanyaan/negatif
+            #   ③ Minta shell (beri saya/bisa/lihat...) + ≥2 tindakan + seluruh kalimat ≤30 kata + bukan pertanyaan
             start_hit = bool(hits) and hits[0][0] <= 1
             shell = bool(SHELL_RE.search(clean))
-            ask = bool(re.search(r"(怎么|为什么|为啥|吗|呢|不|没|没有|是不是)", clean))
+            ask = bool(re.search(r"(mengapa|kenapa|bagaimana|gimana|apakah|bisa|boleh|jangan|tidak|nggak|gak|belum|bukan|\?)", clean, re.I))
             adjacent = False
             if len(hits) >= 2:
                 p0, t0 = hits[0]
@@ -451,15 +454,15 @@ class DanmakuRouter:
                 key0 = next((k for k, v in self._dict.items() if v == t0 and k in clean), "")
                 end0 = p0 + len(key0) if key0 else p0 + 1
                 gap = clean[end0:p1]
-                adjacent = (p1 <= end0 + 1) or bool(re.search(r"[，,。;；\s]", gap))
+                adjacent = (p1 <= end0 + 1) or bool(re.search(r"[,.;\s]", gap))
             tier_a = seq and len(targets) >= 1
             tier_b = start_hit and enough and len(clean) <= 16 and not ask and adjacent
             tier_c = shell and enough and len(clean) <= 30 and not ask
             if not (tier_a or tier_b or tier_c):
                 return None
             if len(targets) > cfg["max_actions"]:
-                return None                       # 太复杂 → 交给 T2(none) / 不触发
-            # 「不要再跳舞了」「先别哭」: 命中点前面有否定 → 不是指令
+                return None                       # Terlalu rumit → serahkan pada T2 (tidak ada) / jangan dipicu
+            # "Jangan menari lagi" "Jangan menangis dulu": Ada negasi sebelum hit point → bukan perintah
             norm = self._normalize(clean)
             if any(self._negated_at(norm, p) for p, _ in hits):
                 return None
@@ -470,14 +473,14 @@ class DanmakuRouter:
             return None
 
     def _prop_rewrite(self, text: str) -> str | None:
-        """② 道具安全包装(2026-10-19 用户拍板): 武器类道具一律改成「玩具X」再发 Vidu,
-        观众看到的是表演感、Vidu 也能正常出画面; 真实暴力语境(打/杀/射/砍)不包装, 交给红线。"""
+        """② Pengemasan keamanan alat peraga (keputusan pengguna 19-10-2026): Alat peraga senjata harus diubah menjadi "Toy X" sebelum didistribusikan Vidu,
+ Apa yang dilihat penonton adalah kesan pertunjukan, dan Vidu juga dapat menghasilkan gambar secara normal; konteks kekerasan sesungguhnya (pemukulan/pembunuhan/penembakan/pemotongan) tidak dikemas dan diserahkan pada garis merah."""
         cfg = self._prop_cfg()
         pat = cfg.get("pattern") or ""
         if not pat:
             return None
         try:
-            prefix = cfg.get("prefix") or "一把迷你玩具"
+            prefix = cfg.get("prefix") or "mainan mini"
             block = cfg.get("block_verbs") or ""
             verbs = cfg.get("verbs") or ""
             if block and re.search(block, text):
@@ -485,16 +488,16 @@ class DanmakuRouter:
             m = re.search(pat, text, re.I)
             if not m:
                 return None
-            if "玩具" in text:
-                return None                          # 已经是「玩具…」, 别重复加
+            if "mainan" in text:
+                return None                          # Sudah jadi “mainan…”, jangan ditambah lagi
             if verbs and not re.search(verbs, text):
-                return None                          # 没说要拿出来 / 展示, 不猜
-            return f"拿出{prefix}{m.group(0)}"
+                return None                          # Tidak mengatakan untuk mengeluarkannya/menunjukkannya, tidak menebak
+            return f"keluarkan {prefix} {m.group(0)}".strip()
         except Exception:                            # noqa: BLE001
             return None
 
     def canonical(self, text: str) -> str:
-        """编译结果归一化: 已知动作/别名 → 库内原名(比个心→对镜头比心), 否则去壳去尾。"""
+        """Hasil kompilasi dinormalisasi: tindakan/alias yang diketahui → nama asli di perpustakaan (bandingkan satu sama lain → bandingkan dengan lensa), jika tidak, lepaskan cangkang dan ekornya."""
         t = (text or "").strip()
         if not t:
             return ""
@@ -505,12 +508,12 @@ class DanmakuRouter:
             return self._dict[n]
         return n or t
 
-    # ──────────── 红线 / 冷却 / 触发 ────────────
+    # ─────────── Garis Merah / Masa Tenang / Pemicu ────────────
 
     def looks_like_cmd(self, content: str) -> bool:
-        """零成本判定: 这条弹幕是不是动作指令 —— 给播报通道用(2026-10-19 用户拍板:
-        「动作类弹幕不念、其他照旧」)。只走 composite / 道具包装 / T0 三步, 不花 token,
-        也不做任何记账 —— 真正的触发仍由 _process_one 那一拍决定。"""
+        """Penilaian tanpa biaya: Apakah komentar live ini merupakan perintah tindakan - untuk saluran siaran (19-10-2026 Keputusan pengguna:
+ "Aku tidak peduli dengan aksi komentar live, tapi yang lainnya sama saja"). Cukup ikuti tiga langkah pengemasan komposit/prop/T0, tanpa mengeluarkan token.
+ Tidak ada penghitungan yang dilakukan - pemicu sebenarnya masih ditentukan oleh ketukan _process_one."""
         try:
             if self.composite(content):
                 return True
@@ -528,10 +531,10 @@ class DanmakuRouter:
         return None
 
     def _block_words(self, auto_only: bool = False) -> list[str]:
-        """🚫 动作黑名单(tools/dm-filter.json block_commands, 改文件即时生效):
-          · words            → **任何来源**都不做(站起来/腿: 安全与平台风险)
-          · auto_only_words  → **只拦弹幕自动触发**; 手点面板/直发输入框照常执行
-                                (舌头类: 别被观众带节奏, 自己想吐舌就吐)"""
+        """🚫 Tindakan daftar hitam (tools/dm-filter.json block_commands, perubahan pada file akan segera berlaku):
+ · kata-kata → **sumber mana pun** jangan lakukan (berdiri/berdiri: risiko keamanan dan platform)
+ · auto_only_words → **Hanya memblokir pemicu otomatis komentar live**; panel titik tangan/kotak input langsung akan dijalankan seperti biasa
+ (Lidah: Jangan biarkan penonton menuntunmu, julurkan saja lidahmu jika kamu mau)"""
         b = self._filt().get("block_commands") or {}
         if not b.get("enabled", True):
             return []
@@ -541,13 +544,13 @@ class DanmakuRouter:
         return out
 
     def blocked(self, text: str, source: str = "auto") -> str | None:
-        """命中黑名单返回命中的词, 否则 None。
-        手动来源(MANUAL_SOURCES: manual/confirm)只受 words 约束, 不受 auto_only_words 约束。"""
+        """Daftar hitam hit mengembalikan kata hit, jika tidak, Tidak Ada.
+ Sumber manual (MANUAL_SOURCES: manual/konfirmasi) hanya tunduk pada kata-kata, bukan auto_only_words."""
         t = (text or "").strip()
         if not t:
             return None
         _src = str(source or "").lower()
-        # 2026-11-01 用户要求: 操作者自己发起的通道(手点/直发/贵宾/编排)不做词表过滤
+        # Persyaratan pengguna 2026-11-01: Saluran yang diprakarsai oleh operator (titik tangan/langsung/VIP/pengaturan) tidak akan disaring berdasarkan kosakata
         _exempt = [str(x).lower() for x in ((self._filt().get("block_commands") or {}).get("exempt_sources") or [])]
         if _src in _exempt:
             return None
@@ -562,104 +565,105 @@ class DanmakuRouter:
         return (_now() - self._last_fire) >= cd
 
     async def do_fire(self, text: str, source: str, user: str = "") -> bool:
-        # 48 字上限(2026-10-19): 复合指令「先戴上墨镜，然后涂口红」要留得下, 原来切 24 会截断
+        # Batas 48 karakter (19-10-2026): Instruksi gabungan "pakai kacamata hitam dulu, lalu oleskan lipstik" harus dipertahankan. Awalnya, pemotongan 24 akan terpotong
         text = (text or "").strip()[:48]
         if not text:
             return False
-        # 🚫 黑名单最先判(2026-10-20): 「站起来」这类不管从 T0/T2/复合/确认条来, 一律不进 Vidu
+        # 🚫 Keputusan daftar hitam pertama (20-10-2026): "Stand up" tidak akan dimasukkan ke Vidu terlepas dari apakah itu berasal dari bilah T0/T2/komposit/konfirmasi.
         if (bw := self.blocked(text, source)) or self.blocked(self._normalize(text), source):
             self._feed_add("blocked", text, "", source)
-            print(f"[dmcmd {_ts()}] 🚫 动作已屏蔽({source}): '{text}' ← 黑名单 '{bw or text}'", flush=True)
+            print(f"[dmcmd {_ts()}] 🚫 Tindakan diblokir ({source}): '{text}' ← daftar hitam '{bw or text}'", flush=True)
             return False
         if (hit := self._redlined(text)) or self._redlined(self._normalize(text)):
             self._feed_add("blocked", text, "", source)
-            print(f"[dmcmd {_ts()}] 红线拦截({source}): '{text}' ← 命中 '{hit}'", flush=True)
+            print(f"[dmcmd {_ts()}] intersepsi garis merah ({source}): '{text}' ← pukul '{hit}'", flush=True)
             return False
         canon = self.canonical(text)
-        # ⭐ 同动作递增窗口(2026-10-13 引入, 2026-10-14 用户拍板收紧)——
-        #    逐动作记账(中间插别的动作也绕不过), 窗口随次数递增, 取值来自
-        #    config danmaku_cmd.same_action_windows(默认 [12, 60, 180] 秒):
-        #    第 1-2 次 12s → 第 3-5 次 60s → 之后 180s。只限自动源; 手动永久豁免。
+        # ⭐ Jendela tambahan tindakan yang sama (diperkenalkan pada 13-10-2026, diperketat oleh keputusan pengguna pada 14-10-2026)——
+        #    Akuntansi tindakan demi tindakan (bahkan jika tindakan lain disisipkan di tengah), jendela bertambah seiring dengan berapa kali, dan nilainya berasal dari
+        #    config danmaku_cmd.same_action_windows (default [12, 60, 180] detik):
+        #    12 detik untuk kali pertama dan kedua → 60 detik untuk kali ketiga dan kelima → 180 detik setelahnya. Hanya sumber otomatis; pengecualian permanen manual.
         if source not in MANUAL_SOURCES:
             n = int(self._fire_count.get(canon, 0))
             w = self._conf()["same_action_windows"]
             win = w[0] if n < 2 else (w[1] if n < 5 else w[2])
             if (_now() - float(self._fire_hist.get(canon, 0))) < win:
                 self._feed_add("blocked", text, canon, source)
-                print(f"[dmcmd] 同动作 {win}s 窗口不重复自动触发({source}, 本场第{n}次): '{text}'",
+                print(f"[dmcmd] Tindakan yang sama {win}jendela tidak terpicu secara otomatis ({source}, sesi ini{n}kali): '{text}'",
                       flush=True)
                 return False
         if source not in MANUAL_SOURCES and not self._cooled():
             self._feed_add("blocked", text, canon, source)
-            print(f"[dmcmd {_ts()}] 冷却中丢弃({source}): '{text}'", flush=True)
+            print(f"[dmcmd {_ts()}] Buang saat pendinginan ({source}): '{text}'", flush=True)
             return False
         try:
-            await self.engine.cmd(text, source, user=user)      # 带上来源: t0/t0c/t0p/t2/trust/confirm 一眼可查
+            await self.engine.cmd(text, source, user=user)      # Bawalah sumbernya: t0/t0c/t0p/t2/trust/confirm untuk memudahkan pengecekan
         except Exception as e:                       # noqa: BLE001
             self._feed_add("blocked", text, canon, source)
-            print(f"[dmcmd] 发送失败({source}) '{text}': {e}", flush=True)
+            print(f"[dmcmd] Pengiriman gagal ({source}) '{text}': {e}", flush=True)
             return False
         self._last_fire = _now()
         self._last_fired_text = canon
         self._fire_hist[canon] = self._last_fire
         self._fire_count[canon] = int(self._fire_count.get(canon, 0)) + 1
         self.count(text)
-        self._feed_add("fire", text, canon, source)      # 特效: 高亮放大 + 小礼花
-        print(f"[dmcmd {_ts()}] ✅ 触发({source}): {text}", flush=True)
+        self._feed_add("fire", text, canon, source)      # Efek khusus: pembesaran sorotan + kembang api kecil
+        print(f"[dmcmd {_ts()}] ✅ pemicu ({source}): {text}", flush=True)
         return True
 
     def fire_async(self, text: str, source: str, user: str = "") -> None:
         asyncio.get_event_loop().create_task(self.do_fire(text, source, user))
 
     def note_manual(self, text: str) -> None:
-        """手动手点/直发成功后的登记(桥 /api/cmd 调用)。
+        """Pendaftaran setelah titik manual/pengiriman langsung berhasil (panggilan bridge /api/cmd).
 
-        ⭐ 2026-10-14 用户纠偏: **手动指令不参与任何时间闸门记账** —— 之前这里会写
-        `_last_fire`(启动 5s 全局冷却) 和 `_fire_count`(累加次数→把该动作推进 60s/180s 高档),
-        结果"手动点的动作反而给它自己招来冷却": 日志实锤 `冷却中丢弃(t0): 张开双臂求抱抱`、
-        `同动作 180s 窗口…本场第9次: 对镜头比心`(第 9 次里含手点)。
+ ⭐ 14-10-2026 Koreksi pengguna: **Instruksi manual tidak berpartisipasi dalam akuntansi gerbang waktu mana pun** —— Telah ditulis di sini sebelumnya
+ `_last_fire` (mulai cooldown global 5 detik) dan `_fire_count` (akumulasi berapa kali → tingkatkan aksi ke level tertinggi 60 detik/180 detik),
+ Akibatnya, "tindakan manual menyebabkannya menjadi dingin": Catat palu sebenarnya `Dibuang saat pendinginan (t0): Buka tangan untuk berpelukan`,
+ `Jendela aksi 180an yang sama... Kali ke-9 dalam game ini: Bandingkan hati Anda dengan kamera` (kali ke-9 termasuk poin tangan).
 
-        现在: 手动 = 直通且在自动闸门眼里"不存在" ——
-        · 不写 `_last_fire`  → 不启动全局冷却(你点完, 自动路径照样能立刻做别的)
-        · 不写 `_fire_hist`  → 不产生逐动作窗口
-        · 不累加 `_fire_count` → 不会把手动点击算成"本场第 N 次"而升级窗口档位
-        只保留 `_last_fired_text`: 让确认条"刚做过 90s 不重复问"仍然生效(避免同一动作反复弹确认条)。
+ Sekarang: Manual = lewat dan "tidak ada" di mata gerbang otomatis -
+ · Jangan menulis `_last_fire` → jangan memulai pendinginan global (setelah Anda klik, jalur otomatis masih dapat melakukan hal lain dengan segera)
+ · Jangan menulis `_fire_hist` → jangan membuat jendela tindakan demi tindakan
+ · Jangan mengakumulasi `_fire_count` → Tidak akan menghitung klik manual sebagai "yang ke-N kalinya di bidang ini" dan tingkatkan perlengkapan jendela
+ Hanya pertahankan `_last_fired_text`: Biarkan bilah konfirmasi "Baru saja selesai 90 detik tanpa mengulangi pertanyaan" masih berlaku (untuk menghindari munculnya bilah konfirmasi berulang kali untuk tindakan yang sama).
         """
         canon = self.canonical(text)
         if canon:
             self._last_fired_text = canon
-            self._feed_add("fire", text, canon, "manual")   # 手点也让特效亮一下
-            print(f"[dmcmd {_ts()}] 🖐 手动直发(不入冷却/不升级窗口): {canon}", flush=True)
+            self._feed_add("fire", text, canon, "manual")   # Juga buat efek khusus lebih cerah dengan beberapa sentuhan
+            print(f"[dmcmd {_ts()}] 🖐 Pelurusan rambut manual (tanpa pendinginan/tanpa jendela peningkatan): {canon}", flush=True)
 
-    # ──────────── T2 编译器 ────────────
+    # ──────────── Penyusun T2 ────────────
 
     def _compiler_prompt(self) -> str:
-        names = "\n".join("- " + n for n in sorted(self._names)) or "- (清单未加载)"
-        static = "/".join(STATIC_NAMES)
+        names = "\n".join("- " + n for n in sorted(self._names)) or "- (daftar belum dimuat)"
+        static = "/".join(self._statics())
         return (
-            "你是直播间弹幕指令编译器。观众给一位坐姿女主播发弹幕, 你判断弹幕是否在请求她做动作,"
-            "并把它编译成简短动作指令。\n"
-            "【已知动作清单】\n" + names + "\n"
-            "【规则】\n"
-            '1. 弹幕意图对应清单里某条动作 → {"result":"fire","text":"清单原文"}\n'
-            '2. 想吃东西/喝东西/拿出某样日常安全物品且清单里没有 → {"result":"fire","text":"吃哈密瓜"}'
-            "(新短语≤10字, 动词开头: 吃/喝/拿出)\n"
-            '2b. 道具/器械类(枪、刀、火箭筒之类)一律写成「拿出一把迷你玩具X」, 例: {"result":"fire","text":"拿出一把迷你玩具AK47"}\n'
-            '2c. 一句里要求**连着做 2-3 个动作**(先…然后…再…) → 把每个动作中文逗号连起来原样输出,'
-            ' 例: {"result":"fire","text":"先戴上墨镜，然后涂口红"}, 超过 3 个只取前 3 个\n'
-            '3. 发型/外表类意图 → 只准输出这些固定短语之一: ' + static + " → fire\n"
-            '4. 其他肢体/表情类意图但清单里没有对应动作 → {"result":"none"}\n'
-            '5. 脱衣/换衣/泳装/暴露/色情/低俗/政治/赌博/违禁/真实暴力(打人、杀人) → '
-            '{"result":"deny","reason":"≤10字"}\n'
-            '6. 闲聊/提问/夸奖/评价/吐槽(如"唱歌真好听""你跳舞真好看""这个吃水果不太行")'
-            '不是动作请求 → {"result":"none"}\n'
-            "只输出一行 JSON, 不要解释, 不要 markdown。"
+            "Kamu adalah penyusun perintah untuk komentar live. Penonton mengirim komentar ke host wanita yang sedang duduk; "
+            "nilai apakah komentar itu meminta host melakukan sebuah aksi, lalu ubah menjadi perintah aksi singkat dalam bahasa Indonesia.\n"
+            "[Daftar aksi yang dikenal]\n" + names + "\n"
+            "[Aturan]\n"
+            '1. Maksud komentar cocok dengan aksi di daftar → {"result":"fire","text":"<nama aksi persis dari daftar>"}\n'
+            '2. Ingin makan/minum/mengambil benda aman sehari-hari yang tidak ada di daftar → {"result":"fire","text":"makan semangka"} '
+            "(frasa baru maksimal 10 kata, diawali kata kerja: makan/minum/keluarkan)\n"
+            '2b. Benda/properti berbahaya (senjata, pisau, roket, dll.) selalu ditulis "keluarkan mainan mini X", '
+            'contoh: {"result":"fire","text":"keluarkan mainan mini AK47"}\n'
+            '2c. Satu kalimat meminta 2-3 aksi berurutan (pertama... lalu... lalu...) → gabungkan nama aksinya dengan koma apa adanya, '
+            'contoh: {"result":"fire","text":"pakai kacamata, oleskan lipstik"}; bila lebih dari 3, ambil 3 pertama\n'
+            '3. Gaya rambut/penampilan → hanya boleh memilih salah satu frasa tetap ini: ' + static + " → fire\n"
+            '4. Maksud gerakan/ekspresi lain yang tidak ada di daftar → {"result":"none"}\n'
+            '5. Melepas/mengganti pakaian, baju renang, telanjang, pornografi, vulgar, politik, judi, narkoba, kekerasan nyata (memukul/membunuh) → '
+            '{"result":"deny","reason":"≤10 kata"}\n'
+            '6. Ngobrol/bertanya/memuji/menilai/curhat (misalnya "nyanyimu bagus", "kamu menari cantik", "aku tidak suka buah itu") '
+            'bukan permintaan aksi → {"result":"none"}\n'
+            "Keluarkan hanya satu baris JSON, tanpa penjelasan, tanpa markdown."
         )
 
     async def _t2(self, content: str) -> dict | None:
         llm = {}
         try:
-            from . import config as appconf          # 延迟导入, 便于离线单测
+            from . import config as appconf          # Impor tertunda untuk memfasilitasi pengujian tunggal offline
             llm = appconf.load().get("llm") or {}
         except Exception:
             pass
@@ -672,7 +676,7 @@ class DanmakuRouter:
                 key = ""
         key = key or (llm.get("api_key") or "") or (__import__("os").environ.get("DEEPSEEK_API_KEY") or "")
         if not key:
-            print("[dmcmd] T2 跳过: 无 LLM key", flush=True)
+            print("[dmcmd] Lewati T2: tidak ada kunci LLM", flush=True)
             return None
         base = (llm.get("base_url") or "https://api.deepseek.com").rstrip("/")
         body = {
@@ -705,43 +709,43 @@ class DanmakuRouter:
             return None
 
     async def _process_one(self, nick: str, content: str, allow_t2: bool = True) -> tuple[str, bool]:
-        """单条弹幕走完整漏斗。返回 (状态, 是否消耗了 T2)。
+        """Satu komentar live melewati seluruh corong. Return (status, apakah T2 dikonsumsi).
 
-        顺序(2026-10-19 用户三条反馈后):
-          红线整句 → ① 复合指令直通 → ② 道具玩具包装 → 预筛 → T0 → (可选) T2
-        状态: fire / deny / blocked / none(闲聊) / defer(排队等下一拍的 T2 预算)。
+ Urutan (setelah tiga masukan pengguna pada 19-10-2026):
+ Seluruh kalimat garis merah → ① Instruksi gabungan langsung → ② Pengemasan properti dan mainan → Pra-penyaringan → T0 → (opsional) T2
+ Status: api / tolak / diblokir / tidak ada (obrolan) / tunda (mengantri anggaran T2 untuk tembakan berikutnya).
         """
         content = (content or "").strip()
         if not content:
             return ("empty", False)
-        # 0a) 🚫 动作黑名单(2026-10-20): 「站起来」这类整句直接挡, 连复合/道具都不必再判
+        # 0a) 🚫 Daftar hitam aksi (20-10-2026): Kalimat lengkap seperti "berdiri" langsung diblokir, dan tidak perlu menilai senyawa/alat peraga
         if (bw := self.blocked(content, "t0")):
             self._feed_add("blocked", content, "", "t0")
-            print(f"[dmcmd {_ts()}] 🚫 动作已屏蔽: '{content[:30]}' ← 黑名单 '{bw}'", flush=True)
+            print(f"[dmcmd {_ts()}] 🚫 Tindakan diblokir: '{content[:30]}' ← daftar hitam '{bw}'", flush=True)
             return ("blocked", False)
-        # 0) 红线先挡整句(真实暴力/政治/脱衣类): 后面的包装/编译都不必再猜
+        # 0) Garis merah pertama-tama memblokir seluruh kalimat (kekerasan nyata/politik/menelanjangi): tidak perlu menebak kemasan/kompilasi selanjutnya.
         if (hit := self._redlined(content)):
             self._feed_add("blocked", content, "", "t0")
-            print(f"[dmcmd] 红线拦截: '{content[:30]}' ← 命中 '{hit}'", flush=True)
+            print(f"[dmcmd] Intersepsi garis merah: '{content[:30]}' ← pukul '{hit}'", flush=True)
             return ("blocked", False)
-        # ① 复合指令: 「先戴上墨镜，然后涂口红」→ 整句原样交给 Vidu
+        # ① Perintah majemuk: "Pakai kacamata hitam dulu, lalu pakai lipstik" → Berikan seluruh kalimat kepada Vidu apa adanya
         comp = self.composite(content)
         if comp:
             await self.do_fire(comp, "t0c", nick)
             return ("fire", False)
-        # ② 道具玩具包装: 「拿出AK47」→「拿出玩具AK47」
+        # ② Pengemasan mainan penyangga: "Keluarkan AK47" → "Keluarkan mainan AK47"
         toy = self._prop_rewrite(content)
         if toy:
             await self.do_fire(toy, "t0p", nick)
             return ("fire", False)
-        # T0 兜底复查: 上一拍因冷却转成闲聊的, 这一拍直接命中
+        # T0 back-check : Tembakan sebelumnya berubah menjadi chatting karena pendinginan, tembakan ini merupakan pukulan langsung
         hit = self.match(content)
         if hit:
             await self.do_fire(hit, "t0", nick)
             return ("fire", False)
-        # 预筛: 不像指令就当闲聊, 不花 T2
-        # ⚠ 2026-10-19 把这步挪到 T0 **之后**: T0 免费且更准, 而"比个心/歪头笑"这类
-        #   说法并不含预筛词表里的字面词, 先预筛会把它们误判成闲聊丢掉。
+        # Pra-penyaringan: Tidak seperti instruksi, hanya ngobrol, tidak perlu mengeluarkan T2
+        # ⚠ 19-10-2026 Pindahkan langkah ini ke T0 **Setelah**: T0 gratis dan lebih akurat, dan ketik "Perbandingan hati/Senyuman kepala miring"
+        #   Argumen tidak menyertakan kata literal dalam daftar kata yang telah disaring sebelumnya. Jika Anda menyaringnya terlebih dahulu, mereka akan disalahartikan sebagai basa-basi dan dibuang.
         if not any(w in content for w in self._fw()) and not SHELL_RE.search(content):
             return ("none", False)
         if not allow_t2:
@@ -752,20 +756,20 @@ class DanmakuRouter:
         result = (res.get("result") or "").strip().lower()
         if result == "deny":
             self._feed_add("deny", content, "", "t2")
-            print(f"[dmcmd] T2 拒绝: '{content[:30]}' ({res.get('reason', '')})", flush=True)
+            print(f"[dmcmd] T2 ditolak: '{content[:30]}' ({res.get('reason', '')})", flush=True)
             return ("deny", True)
         if result != "fire":
             return ("none", True)
         text = (res.get("text") or "").strip()[:48]
-        # T2 产物也过一遍玩具包装(模型偶尔直接给「拿出AK47」)
+        # Produk T2 juga melalui kemasan mainannya (terkadang modelnya langsung "keluarkan AK47")
         if (toy2 := self._prop_rewrite(text)):
             text = toy2
         if not text or self._redlined(text) or self._redlined(self._normalize(text)):
-            print(f"[dmcmd] T2 产物异常/触红线: '{text[:30]}'", flush=True)
+            print(f"[dmcmd] Kelainan produk T2/menyentuh garis merah: '{text[:30]}'", flush=True)
             return ("blocked", True)
-        # 确认模式: T2 产物一律进确认条(2026-10-13 用户纠偏: 曾把"命中已知动作
-        # 就直发(t2k)"打开导致几乎不弹确认, 已回退)。防刷屏由 suggest() 的
-        # 合并×N / 限速 / 刚做过抑制 / 信任学习 / 递增窗口负责, 不靠"少问"。
+        # Mode konfirmasi: Semua produk T2 akan masuk ke bilah konfirmasi (13-10-2026 Koreksi pengguna: setelah diubah "tekan tindakan yang diketahui"
+        # Buka saja "Direct Send (t2k)", sehingga hampir tidak ada konfirmasi, dan telah dibatalkan). Anti-gesek dengan saran()
+        # Gabungkan ×N / batas kecepatan / baru saja ditekan / pembelajaran kepercayaan / tanggung jawab jendela tambahan, jangan mengandalkan "lebih sedikit pertanyaan".
         canon = self.canonical(text)
         if self._conf()["mode"] == "confirm":
             self.suggest(nick, content, canon, "T2")
@@ -773,47 +777,47 @@ class DanmakuRouter:
             await self.do_fire(canon, "t2", nick)
         return ("fire", True)
 
-    # ──────────── 确认队列(确认条): 合并重复 + 信任学习, 少打扰 ────────────
+    # ──────────── Antrean konfirmasi (bilah konfirmasi): menggabungkan duplikat + pembelajaran kepercayaan, lebih sedikit interupsi ────────────
 
     def suggest(self, nick: str, content: str, text: str, source: str) -> int:
-        """进确认条(已归一化的 canonical 文本)。防刷屏四道闸:
-        ①信任(确认过≥2次→直接做) ②刚做过(90s 同动作不问) ③同文本合并×N
-        ④新建议限速(6s 一条)。返回 item id(0=没进队列)。"""
+        """Bilah konfirmasi (teks kanonik yang dinormalisasi). Empat gerbang untuk mencegah gesekan layar:
+ ① Percaya (dikonfirmasi ≥ 2 kali → lakukan langsung) ② Lakukan saja (90an, tindakannya sama) ③ Gabung dengan teks yang sama × N
+ ④Batas kecepatan baru yang direkomendasikan (6 detik per baris). Kembalikan id item (0=tidak ada dalam antrian)."""
         text = (text or "").strip()[:24]
         if not text:
             return 0
         canon = self.canonical(text) or text
         now = _now()
-        # ① 信任学习: 同一条指令确认过 ≥2 次 → 以后自动执行, 不再问
+        # ① Pembelajaran kepercayaan: Instruksi yang sama telah dikonfirmasi ≥2 kali → akan dieksekusi secara otomatis di masa mendatang tanpa bertanya lagi.
         if self._trusted.get(canon, 0) >= 2:
-            print(f"[dmcmd] 信任直发(确认×{self._trusted[canon]}): {canon}", flush=True)
+            print(f"[dmcmd] Percayai Rambut Lurus (Konfirmasi ×{self._trusted[canon]}): {canon}", flush=True)
             self.fire_async(canon, "trust")
             return 0
-        # ② 刚做过: 同动作 90s 内不重复问
+        # ② Lakukan saja: Tindakan yang sama, tidak ada pertanyaan berulang dalam 90 detik
         if canon == self._last_fired_text and now - self._last_fire < 90:
-            print(f"[dmcmd] 刚做过 '{canon}', 跳过确认", flush=True)
+            print(f"[dmcmd] Baru saja melakukan '{canon}', lewati konfirmasi", flush=True)
             return 0
-        # ③ 同文本/同弹幕已有待确认 → 合并计数, 不新增条目
+        # ③ Teks yang sama/sama dengan komentar live belum dikonfirmasi → penghitungan gabungan, tidak ada entri baru
         for p in self._prune_pending():
             if p.get("key") == canon or p.get("content") == (content or "")[:40]:
                 p["count"] = int(p.get("count", 1)) + 1
                 p["ts"] = now
                 if nick:
                     p["nick"] = nick
-                print(f"[dmcmd] 合并确认 ×{p['count']}: '{canon}'", flush=True)
+                print(f"[dmcmd] Konfirmasi penggabungan ×{p['count']}: '{canon}'", flush=True)
                 return p["id"]
-        # ④ 新建议限速: 6s 内最多 1 条新的
+        # ④ Batas kecepatan baru yang disarankan: maksimal 1 pesan baru dalam 6 detik
         if now - self._last_suggest < 6:
-            print(f"[dmcmd] 新建议限速丢弃: '{canon}'", flush=True)
+            print(f"[dmcmd] Pembuangan batas kecepatan baru yang direkomendasikan: '{canon}'", flush=True)
             return 0
         self._last_suggest = now
-        item = {"id": self._next_id, "nick": nick or "观众", "content": (content or "")[:40],
+        item = {"id": self._next_id, "nick": nick or "penonton", "content": (content or "")[:40],
                 "text": canon, "key": canon, "count": 1, "source": source, "ts": now}
         self._next_id += 1
         self._pending.append(item)
         self._pending = self._pending[-6:]
-        self._feed_add("suggest", canon, canon, source)   # 特效: 进确认条也算"提取出的指令"
-        print(f"[dmcmd] 待确认: '{content}' → {canon}", flush=True)
+        self._feed_add("suggest", canon, canon, source)   # Efek khusus: Memasuki bilah konfirmasi juga dianggap sebagai "perintah yang diekstraksi"
+        print(f"[dmcmd] Untuk dikonfirmasi: '{content}' → {canon}", flush=True)
         return item["id"]
 
     def _prune_pending(self) -> list[dict]:
@@ -828,7 +832,7 @@ class DanmakuRouter:
         self._pending = [p for p in self._pending if p["id"] != item_id]
         canon = item.get("key") or item["text"]
         self._trusted[canon] = int(self._trusted.get(canon, 0)) + 1
-        self._dirty = True                     # 信任计数随 stats 落盘(30s 合并写)
+        self._dirty = True                     # Jumlah kepercayaan diatur ulang dengan statistik (30 detik untuk menggabungkan dan menulis)
         self.fire_async(canon, "confirm")
         return True
 
@@ -837,7 +841,7 @@ class DanmakuRouter:
         self._pending = [p for p in self._prune_pending() if p["id"] != item_id]
         return len(self._pending) < before
 
-    # ──────────── Top10 计数(1 天滚动) ────────────
+    # ─────────── Jumlah 10 Teratas (1 hari bergulir) ────────────
 
     def _load_stats(self) -> None:
         try:
@@ -873,15 +877,15 @@ class DanmakuRouter:
             try:
                 if self._dirty:
                     self._prune_stats()
-                    self.stats["trusted"] = dict(self._trusted)   # 信任表一起落盘
+                    self.stats["trusted"] = dict(self._trusted)   # Tabel kepercayaan ditempatkan bersama
                     STATS_PATH.write_text(json.dumps(self.stats, ensure_ascii=False, indent=1),
                                           encoding="utf-8")
                     self._dirty = False
             except Exception as e:                   # noqa: BLE001
-                print(f"[dmcmd] 计数落盘失败: {e}", flush=True)
+                print(f"[dmcmd] Gagal menghitung penempatan disk: {e}", flush=True)
             await asyncio.sleep(30)
 
-    # ──────────── 开关 / 状态 ────────────
+    # ──────────── Beralih/Status ────────────
 
     def set_config(self, enabled: bool | None = None, mode: str | None = None) -> dict:
         from . import config as appconf
@@ -894,13 +898,13 @@ class DanmakuRouter:
             appconf.patch({"danmaku_cmd": patch})
         return self.state()
 
-    # ──────────── 弹幕指令队列(最新优先, 5s 一跳) ────────────
+    # ──────────── antrian perintah komentar live (terakhir pertama, lompatan 5 detik) ────────────
 
     def enqueue(self, nick: str, content: str) -> None:
-        """弹幕到达进缓冲队列(最近 8 条), worker 每 read_interval_s 全扫一遍。
-        2026-10-13: 指令读取太频繁 → 排队节流, LLM 调用同步大降。
-        2026-10-19: 单槽"最新覆盖"改为队列 —— 洪峰里 8 条指令不再只剩最后 1 条活着;
-        全扫阶段只跑 T0(免费), 每拍最多 1 条走 T2(有预算, 超出的计数丢弃)。"""
+        """komentar live tiba di antrian buffer (8 item terakhir), dan pekerja memindai semuanya setiap read_interval_s.
+ 13-10-2026: Instruksi terlalu sering dibaca → pembatasan antrian, sinkronisasi panggilan LLM turun secara signifikan.
+ 19-10-2026: Slot tunggal "cakupan terbaru" diubah menjadi antrean - 8 instruksi di puncak bukan lagi yang terakhir hidup;
+ Pada fase sapuan penuh, hanya T0 (gratis) yang dijalankan, dan maksimal 1 baris per tembakan adalah T2 (dengan anggaran, dan jumlah berlebih dibuang)."""
         if not self._conf()["enabled"]:
             return
         if len(self._inbox) >= (self._inbox.maxlen or 8):
@@ -920,24 +924,24 @@ class DanmakuRouter:
                 items = self._drain_inbox()
                 if not items:
                     continue
-                t2_left = 1                        # 每拍只允许 1 次 T2(成本闸门)
+                t2_left = 1                        # Hanya 1 T2 (gerbang biaya) yang diperbolehkan per tembakan
                 for it in items:
                     try:
                         status, used_t2 = await self._process_one(
                             it.get("nick") or "", it.get("content") or "",
                             allow_t2=(t2_left > 0))
                     except Exception as e:           # noqa: BLE001
-                        print(f"[dmcmd] 单条处理异常: {e}", flush=True)
+                        print(f"[dmcmd] Pengecualian pemrosesan tunggal: {e}", flush=True)
                         continue
                     if used_t2:
                         t2_left -= 1
                     if status in ("none", "defer"):
                         self._t2_skipped += 1
                         if status == "defer":
-                            print(f"[dmcmd] ⏭ 本拍 T2 预算用完, 留到下一拍: "
+                            print(f"[dmcmd] ⏭ Anggaran T2 untuk pengambilan gambar ini telah habis, menyisakannya untuk pengambilan gambar berikutnya: "
                                   f"{str(it.get('content'))[:24]}", flush=True)
             except Exception as e:                   # noqa: BLE001
-                print(f"[dmcmd] 队列 worker 异常: {e}", flush=True)
+                print(f"[dmcmd] Pengecualian pekerja antrian: {e}", flush=True)
 
     def state(self) -> dict:
         c = self._conf()
@@ -946,7 +950,7 @@ class DanmakuRouter:
                 "same_action_windows": c["same_action_windows"],
                 "top": self.top(10), "pending": list(self._prune_pending()),
                 "names_loaded": len(self._names),
-                # 2026-10-19 新增: 队列/预算可视 + 两个新通道是否开着
+                # 19-10-2026 Baru: visibilitas antrean/anggaran + apakah dua saluran baru dibuka
                 "inbox_depth": len(self._inbox), "inbox_dropped": self._inbox_dropped,
                 "t2_skipped": self._t2_skipped,
                 "composite": self._composite_cfg(), "prop_wrap_on": bool(self._prop_cfg().get("pattern"))}
@@ -954,7 +958,7 @@ class DanmakuRouter:
 
 router = DanmakuRouter()
 
-# ── 模块级直通(桥以 dm_router.xxx 调用) ──
+# ── Pass-through tingkat modul (jembatan disebut dengan dm_router.xxx) ──
 def init(*args, **kwargs):                           # noqa: ANN002, ANN003
     router.init(*args, **kwargs)
 
@@ -972,9 +976,9 @@ def note_manual(text: str) -> None:
 
 
 def looks_like_cmd(content: str) -> bool:
-    """零成本判定"这条弹幕是不是动作指令"(播报通道不念动作类弹幕用)。
-    ⚠ 2026-10-20 踩过: 只在类里加了方法、忘了这个模块级直通 →
-      桥调用时 AttributeError 被 except 吞掉, answer_only 永远是 False。"""
+    """Menentukan “apakah komentar live ini merupakan perintah aksi” dengan biaya nol (saluran siaran tidak digunakan untuk aksi komentar live).
+ ⚠ 20-10-2026 Tidak disukai: Hanya menambahkan metode ke kelas dan melupakan passthrough tingkat modul ini →
+ Ketika jembatan dipanggil, AttributeError ditelan oleh kecuali, dan jawaban_saja selalu False."""
     return router.looks_like_cmd(content)
 
 
@@ -987,7 +991,7 @@ def state() -> dict:
 
 
 def cmd_feed() -> dict:
-    """指令流水(舞台页"动作指令"特效): {"last": 最近执行, "recent": 最近 24 条}。"""
+    """Alur instruksi (efek khusus "instruksi tindakan" halaman tahap): {"last": eksekusi terbaru, "recent": 24 item terakhir}."""
     return router.cmd_feed()
 
 

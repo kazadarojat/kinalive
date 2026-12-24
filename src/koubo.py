@@ -1,6 +1,6 @@
-"""口播工作台: 长文切分 → 分段 TTS(OmniVoice) → 顺序喂给组件版数字人。
+"""Meja kerja penyiaran lisan: segmentasi teks panjang → TTS tersegmentasi (OmniVoice) → diumpankan secara berurutan ke versi komponen avatar digital.
 
-与直播链路共用同一个 bridge/engine: 只是把"一句一句说话"变成"一段一段点播"。
+Bagikan jembatan/mesin yang sama dengan tautan siaran langsung: cukup ubah "ucapkan satu kalimat pada satu waktu" menjadi "putar audio satu per satu".
 """
 from __future__ import annotations
 
@@ -23,8 +23,8 @@ from .tts import voices as tts_voices
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 STORE = ROOT / "koubo" / "project.json"
-# 2026-10-29: 口播合成产物单独放 koubo/audio —— 原来写进 audio/ 会让"本地点播目录"
-# 冒出 26 个 koubo_s*.wav, 混在歌单里很难找歌。
+# 29-10-2026: Produk sintesis lisan ditempatkan secara terpisah di koubo/audio - ternyata menulis ke audio/ akan membuat "direktori putar audio lokal"
+# 26 koubo_s*.wav muncul, dan sulit menemukan lagu di antara playlist.
 AUDIO_DIR = ROOT / "koubo" / "audio"
 
 router = APIRouter()
@@ -34,9 +34,9 @@ _PLAY_TASK: asyncio.Task | None = None
 _TTS_TASK: asyncio.Task | None = None
 _TTS_JOB: dict = {"running": False, "done": 0, "total": 0, "idx": None, "stop": False, "error": None}
 
-# URL / 邮箱 / 版本号 / 时间 / 小数 / 百分数 / 英文单词 —— 这些原子不能被切断
+# URL / Email / Nomor Versi / Waktu / Desimal / Persen / Kata Bahasa Inggris - Atom-atom ini tidak dapat dipotong
 _PROTECT = re.compile(
-    r"(https?://[^\s，。；！？、）】」』\"']+"
+    r"(https?://[^\s\"']+"
     r"|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
     r"|\d{1,2}:\d{2}(?::\d{2})?"
     r"|v?\d+\.\d+(?:\.\d+)*%?"
@@ -51,7 +51,7 @@ def init(engine) -> None:
     ENGINE = engine
 
 
-# ── 状态 ─────────────────────────────────────────────────────────────────────
+# ── Status ───────────────────────────────────────────────────────────────────
 def _blank() -> dict:
     return {"text": "", "max_chars": 60, "segments": [], "playing": False,
             "play_idx": None, "stop": False, "updated": time.time()}
@@ -77,7 +77,7 @@ def _seg(i: int) -> dict:
             "action": "", "status": ""}
 
 
-# ── 切分 ─────────────────────────────────────────────────────────────────────
+# ──Irisan ─────────────────────────────────────────────────────────────────
 def _safe_spans(s: str) -> list[tuple[int, int]]:
     return [(m.start(), m.end()) for m in _PROTECT.finditer(s)]
 
@@ -86,11 +86,11 @@ def _inside(spans, pos: int) -> bool:
     return any(a < pos < b for a, b in spans)
 
 
-_CLAUSE_PUNCT = "。！？!?；;，,、：:"
+_CLAUSE_PUNCT = ".!?;,:!"
 
 
 def _clauses(text: str) -> list[str]:
-    """按标点切成最小语义单元（保留标点）；URL/英文/数字内部不切。"""
+    """Potong menjadi satuan semantik terkecil menurut tanda baca (pertahankan tanda baca); URL/Bahasa Inggris/digit tidak akan dipotong secara internal."""
     spans = _safe_spans(text)
     out, start = [], 0
     for i, ch in enumerate(text):
@@ -106,7 +106,7 @@ def _clauses(text: str) -> list[str]:
 
 
 def _split_long(sent: str, max_chars: int) -> list[str]:
-    """只处理“单句本身超过软上限”的极端情况：仍优先标点，最后才按 token 边界硬切。"""
+    """Hanya menangani kasus ekstrim "kalimat tunggal itu sendiri melebihi batas atas lunak": tetap mengutamakan tanda baca, dan akhirnya dipotong keras sesuai dengan batas token."""
     spans = _safe_spans(sent)
     out = []
     while len(sent) > max_chars:
@@ -134,7 +134,7 @@ def _split_long(sent: str, max_chars: int) -> list[str]:
 
 
 def split_text(text: str, max_chars: int) -> list[str]:
-    """标点优先的切分：字数只是“软目标”，默认允许超 25%，绝不为了凑字数把句子拦腰切断。"""
+    """Segmentasi dengan prioritas tanda baca: Jumlah kata hanya sekedar “sasaran empuk”. Secara default, diperbolehkan melebihi 25%. Kalimat tersebut tidak akan pernah dipotong untuk mengimbangi jumlah kata."""
     text = (text or "").replace("\r\n", "\n").strip()
     if not text:
         return []
@@ -163,7 +163,7 @@ def split_text(text: str, max_chars: int) -> list[str]:
             out.append(s)
         else:
             out.extend(x for x in _split_long(s, max_chars) if x)
-    # 尾段过短就并入上一段（宁可略超，也不要留一个语气不完整的尾巴）
+    # Jika paragraf ekor terlalu pendek, gabungkan dengan paragraf sebelumnya (lebih baik sedikit lebih panjang daripada meninggalkan ekor dengan nada tidak lengkap)
     if len(out) >= 2 and len(out[-1]) < max(10, max_chars // 4):
         out[-2] += out[-1]
         out.pop()
@@ -187,7 +187,7 @@ def _preset() -> dict:
     voices = tts_voices(c)
     name = c.get("voice") or "tw-xiaoya"
     if name not in voices:
-        raise RuntimeError(f"音色不存在: {name}")
+        raise RuntimeError(f"Nada tidak ada: {name}")
     return voices[name]
 
 
@@ -202,9 +202,9 @@ def _wav_dur(path: pathlib.Path) -> float:
 async def _do_tts(seg: dict) -> dict:
     text = (seg.get("text") or "").strip()
     if not text:
-        raise RuntimeError("该段没有文本")
+        raise RuntimeError("Paragraf ini tidak memiliki teks")
     if ENGINE is None:
-        raise RuntimeError("口播工作台尚未初始化语音引擎")
+        raise RuntimeError("Mesin ucapan belum diinisialisasi di meja kerja penyiaran lisan.")
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     n = len(seg.get("takes") or []) + 1
     name = f"koubo_{seg['id']}_v{n}.wav"
@@ -212,7 +212,7 @@ async def _do_tts(seg: dict) -> dict:
     async with _TTS_LOCK:
         pcm = await ENGINE.tts.synth_pcm(text, _preset())
         if not pcm:
-            raise RuntimeError("语音引擎未返回音频")
+            raise RuntimeError("Mesin ucapan tidak mengembalikan audio")
         dst.write_bytes(tts_audio.wav_bytes(pcm))
     take = {"file": name, "dur": round(_wav_dur(dst), 2), "ts": time.time()}
     seg.setdefault("takes", []).append(take)
@@ -220,7 +220,7 @@ async def _do_tts(seg: dict) -> dict:
     return take
 
 
-# ── DeepSeek 动作指令 ────────────────────────────────────────────────────────
+# ── Perintah tindakan DeepSeek ────────────────────────────────────────────────────────
 async def _gen_action(text: str) -> str:
     c = (appconf.load().get("llm") or {})
     key = ""
@@ -234,12 +234,12 @@ async def _gen_action(text: str) -> str:
         import os
         key = (os.environ.get("DEEPSEEK_API_KEY") or "").strip()
     if not key:
-        raise RuntimeError("DeepSeek key 找不到")
+        raise RuntimeError("Kunci DeepSeek tidak ditemukan")
     prompt = (
-        "你是数字人动作导演。下面是一句口播台词，请设计一条动作指令（20~40 字）。\n"
-        "要求：只描述表情、视线、手势、身体姿态；与台词内容自然匹配；幅度克制，"
-        "不要遮挡脸部、不要把手怼到镜头前、不要大范围走动；不重复台词；只输出指令本身。\n\n"
-        f"台词：{text}"
+        "ANDA ADALAH DIREKTUR AKSI avatar digital. Berikut ini adalah kalimat yang diucapkan. Harap rancang perintah tindakan (20~40 kata). \n"
+        "Persyaratan: Hanya mendeskripsikan ekspresi, garis pandang, gerak tubuh, dan postur tubuh; secara alami cocok dengan isi baris; tertahan dalam amplitudo,"
+        "Jangan menutupi wajah Anda, meletakkan tangan Anda di depan kamera, atau bergerak dalam jarak yang luas; jangan ulangi baris; hanya menampilkan instruksinya sendiri. \n\n"
+        f"Garis:{text}"
     )
     body = {
         "model": c.get("model") or "deepseek-chat",
@@ -257,7 +257,7 @@ async def _gen_action(text: str) -> str:
         data = r.json()
     msg = (data.get("choices") or [{}])[0].get("message") or {}
     out = (msg.get("content") or "").strip()
-    out = re.sub(r"^[\"'“”「」]|[\"'“”「」]$", "", out).strip()
+    out = re.sub(r"^[\"'“”]|[\"'“”]$", "", out).strip()
     return out[:80]
 
 
@@ -325,7 +325,7 @@ async def kb_seg(body: SegBody):
     st = load()
     seg = next((s for s in st["segments"] if s["id"] == body.id), None)
     if not seg:
-        raise HTTPException(404, "段不存在")
+        raise HTTPException(404, "Segmen tidak ada")
     if body.text is not None:
         seg["text"] = body.text
         seg["takes"] = []
@@ -340,10 +340,10 @@ async def kb_merge(body: MergeBody):
     st = load()
     idx = [i for i, s in enumerate(st["segments"]) if s["id"] in body.ids]
     if len(idx) < 2:
-        raise HTTPException(400, "至少选两段")
+        raise HTTPException(400, "Pilih setidaknya dua paragraf")
     idx.sort()
     if idx != list(range(idx[0], idx[-1] + 1)):
-        raise HTTPException(400, "只能合并相邻段")
+        raise HTTPException(400, "Hanya segmen yang berdekatan yang dapat digabungkan")
     merged = "".join(st["segments"][i]["text"] for i in idx)
     st["segments"][idx[0]]["text"] = merged
     st["segments"][idx[0]]["takes"] = []
@@ -360,10 +360,10 @@ async def kb_split_seg(body: SplitSegBody):
     st = load()
     i = next((k for k, s in enumerate(st["segments"]) if s["id"] == body.id), None)
     if i is None:
-        raise HTTPException(404, "段不存在")
+        raise HTTPException(404, "Segmen tidak ada")
     text = st["segments"][i]["text"]
     pos = max(1, min(len(text) - 1, int(body.pos)))
-    # 不切进 URL / 英文 / 数字：就近挪到 token 边界
+    # Jangan dipotong URL/Bahasa Inggris/Nomor: pindah ke batas token terdekat
     for a, b in _safe_spans(text):
         if a < pos < b:
             pos = b if (b - pos) <= (pos - a) else a
@@ -385,7 +385,7 @@ async def kb_tts(body: SegBody):
     st = load()
     seg = next((s for s in st["segments"] if s["id"] == body.id), None)
     if not seg:
-        raise HTTPException(404, "段不存在")
+        raise HTTPException(404, "Segmen tidak ada")
     try:
         take = await _do_tts(seg)
     except Exception as e:  # noqa: BLE001
@@ -396,17 +396,17 @@ async def kb_tts(body: SegBody):
 
 @router.post("/api/koubo/tts_all")
 async def kb_tts_all(body: TtsAllBody):
-    """一键按顺序合成所有段落（默认只补缺的），后台跑，状态走 /state 的 tts_job。"""
+    """Sintesiskan semua paragraf secara berurutan dengan satu klik (default hanya mengisi kekosongan), jalankan di latar belakang, dan jalankan tts_job di /state."""
     global _TTS_TASK
     if _TTS_JOB.get("running"):
-        raise HTTPException(409, "正在批量合成")
+        raise HTTPException(409, "Mensintesis dalam batch")
     st = load()
     targets = [s for s in st["segments"]
                if (s.get("text") or "").strip() and (not body.only_missing or not s.get("takes"))]
     if not targets:
-        return {"ok": True, "total": 0, "message": "没有需要合成的段"}
+        return {"ok": True, "total": 0, "message": "Tidak ada segmen yang perlu disintesis"}
     if _TTS_TASK and not _TTS_TASK.done():
-        raise HTTPException(409, "正在批量合成")
+        raise HTTPException(409, "Mensintesis dalam batch")
 
     _TTS_JOB.update(running=True, done=0, total=len(targets), idx=None, stop=False, error=None)
 
@@ -445,7 +445,7 @@ async def kb_select(body: TakeBody):
     st = load()
     seg = next((s for s in st["segments"] if s["id"] == body.id), None)
     if not seg or not (0 <= body.take < len(seg.get("takes") or [])):
-        raise HTTPException(400, "take 不存在")
+        raise HTTPException(400, "ambil tidak ada")
     seg["selected"] = body.take
     save(st)
     return {"ok": True, "segment": seg}
@@ -456,7 +456,7 @@ async def kb_action(body: SegBody):
     st = load()
     seg = next((s for s in st["segments"] if s["id"] == body.id), None)
     if not seg:
-        raise HTTPException(404, "段不存在")
+        raise HTTPException(404, "Segmen tidak ada")
     try:
         seg["action"] = await _gen_action(seg["text"])
     except Exception as e:  # noqa: BLE001
@@ -483,18 +483,18 @@ async def kb_actions_all():
 def _take_path(seg: dict) -> pathlib.Path:
     takes = seg.get("takes") or []
     if not takes:
-        raise RuntimeError("该段还没合成音频")
+        raise RuntimeError("Segmen ini belum disintesis menjadi audio")
     k = seg.get("selected")
     if k is None or not (0 <= k < len(takes)):
         k = 0
     p = AUDIO_DIR / takes[k]["file"]
     if not p.is_file():
-        raise RuntimeError(f"音频文件不存在: {takes[k]['file']}")
+        raise RuntimeError(f"File audio tidak ada: {takes[k]['file']}")
     return p
 
 
 async def _decode_seg(seg: dict) -> bytes:
-    """把一段 wav 解码成 Vidu 要的 PCM（24k s16le mono），供预解码队列使用。"""
+    """Decode wav ke PCM yang dibutuhkan oleh Vidu (24k s16le mono) untuk digunakan oleh antrian pra-decoding."""
     p = _take_path(seg)
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(None, tts_audio.decode_to_pcm, str(p), None, "")
@@ -508,11 +508,11 @@ async def _play_one(seg: dict) -> None:
 @router.post("/api/koubo/play")
 async def kb_play(body: PlayBody):
     if ENGINE is None or not getattr(ENGINE, "_ws_ok", lambda: False)():
-        raise HTTPException(409, "还没有连线")
+        raise HTTPException(409, "Belum terhubung")
     st = load()
     seg = next((s for s in st["segments"] if s["id"] == body.id), None)
     if not seg:
-        raise HTTPException(404, "段不存在")
+        raise HTTPException(404, "Segmen tidak ada")
     try:
         await _play_one(seg)
     except Exception as e:  # noqa: BLE001
@@ -521,8 +521,8 @@ async def kb_play(body: PlayBody):
 
 
 async def _wait_speech_done(timeout: float = 600.0) -> bool:
-    """等当前这一段真正喂完（say_file 是后台任务，会立刻返回）。
-    返回 False 表示被 stop/断线打断。"""
+    """Tunggu hingga bagian saat ini benar-benar dimasukkan (say_file adalah tugas latar belakang dan akan segera kembali).
+ Mengembalikan False menunjukkan bahwa itu terganggu oleh penghentian/pemutusan."""
     await asyncio.sleep(0.05)
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -540,12 +540,12 @@ async def _wait_speech_done(timeout: float = 600.0) -> bool:
 async def kb_play_all(body: PlayBody):
     global _PLAY_TASK
     if ENGINE is None or not getattr(ENGINE, "_ws_ok", lambda: False)():
-        raise HTTPException(409, "还没有连线")
+        raise HTTPException(409, "Belum terhubung")
     st = load()
     if not any(s.get("takes") for s in st["segments"]):
-        raise HTTPException(400, "还没有任何分段音频")
+        raise HTTPException(400, "Belum ada audio yang tersegmentasi")
     if _PLAY_TASK and not _PLAY_TASK.done():
-        raise HTTPException(409, "正在连播")
+        raise HTTPException(409, "Saat ini sedang mengudara")
 
     async def run():
         s2 = load()
@@ -556,7 +556,7 @@ async def kb_play_all(body: PlayBody):
             segs = [s for s in s2["segments"] if s.get("takes")]
             if not segs:
                 return
-            # 预解码第一段
+            # Pra-dekode segmen pertama
             pcm = await _decode_seg(segs[0])
             for i, seg in enumerate(segs):
                 if load().get("stop"):
@@ -575,7 +575,7 @@ async def kb_play_all(body: PlayBody):
                     ok = False
                     cur["status"] = f"error: {e}"[:120]
                     save(s2)
-                # 当前段还在播时，后台预解码下一段（切换不再等解码）
+                # Saat segmen saat ini masih diputar, segmen berikutnya telah didekodekan sebelumnya di latar belakang (peralihan tidak lagi menunggu decoding)
                 next_task = None
                 if i + 1 < len(segs):
                     next_task = asyncio.create_task(_decode_seg(segs[i + 1]))

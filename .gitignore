@@ -1,4 +1,4 @@
-# ── 凭据与个人配置: 绝不入库 ─────────────────────────────
+# ── Kredensial dan konfigurasi pribadi: jangan pernah masuk git ──
 config.json
 config.json.bak
 config.*.bak
@@ -8,13 +8,13 @@ config.*.bak
 key.txt
 *api-key*.txt
 
-# ── 运行时状态(每场直播都变) ────────────────────────────
+# ── Status runtime (berubah setiap sesi live) ──
 logs/
 lyrics-cache/
 *.log
 tools/dm-stats.json
 
-# ── 点播歌库 / 音频(版权归原曲方, 不入库) ───────────────
+# ── Pustaka audio / lagu (hak cipta milik penyanyi asli, tidak masuk git) ──
 audio/*
 !audio/README.txt
 *.wav
@@ -22,17 +22,17 @@ audio/*
 *.flac
 *.m4a
 
-# ── 本地素材(形象/音色/参考图, 自行准备) ─────────────────
+# ── Aset lokal (wajah/suara/gambar referensi, siapkan sendiri) ──
 assets/local/
 refs/*
 !refs/README.md
 
-# ── Live face/voice pipeline (lokal, tidak masuk git) ───
+# ── Pipeline wajah/suara live (lokal, tidak masuk git) ──
 facelive/
 voicelive/
 .cache/
 
-# ── 环境 ───────────────────────────────────────────────
+# ── Environment ──
 .venv/
 .venv-align/
 __pycache__/
@@ -40,7 +40,7 @@ __pycache__/
 *.pyo
 .pytest_cache/
 
-# ── 编辑器 / 系统 ──────────────────────────────────────
+# ── Editor / sistem ──
 .vscode/
 .idea/
 Thumbs.db

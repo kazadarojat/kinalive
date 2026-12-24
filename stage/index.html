@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kinalive · Host Digital</title>
-<!-- 阿里 ARTC Web SDK(managed_rtc 默认 provider; 客户模式 artc 也用它) -->
+<!-- Alibaba ARTC Web SDK (penyedia default Managed_rtc; mode klien artc juga menggunakannya) -->
 <script src="https://g.alicdn.com/apsara-media-box/imp-web-rtc/7.1.9/aliyun-rtc-sdk.js"></script>
 <style>
 :root{
@@ -17,7 +17,7 @@ body{background:radial-gradient(1200px 700px at 70% -10%, #14203a 0%, var(--bg) 
   color:var(--txt); font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif; overflow:hidden}
 #app{display:flex; flex-direction:column; height:100%}
 
-/* ── 顶栏 ── */
+/* ── Bilah teratas ── */
 #top{display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--line)}
 #top .logo{font-weight:700; font-size:15px; letter-spacing:.5px}
 #top .logo small{color:var(--dim); font-weight:400; margin-left:6px}
@@ -34,28 +34,28 @@ button.primary{background:linear-gradient(135deg,#3b82f6,#6366f1); border:none}
 button.danger{background:#3a1620; border-color:#5c2331; color:#ff9c9c}
 button.ghost{background:transparent}
 
-/* ── 主区 ── */
-/* 2026-10-17 用户要求: 数字人容器**左侧与屏幕左边缘完全贴合**(直播时截取的就是这块,
-   原来 #main 左侧 16px 留白 + 容器 1px 边框 + 14px 圆角 → 截出来左边有一条黑边)。
-   处理: 左侧 padding 归零 + 去掉容器左边框与左侧圆角; 右侧/上下保持原样。 */
+/* ── Area utama ── */
+/* 17-10-2026 Permintaan pengguna: Sisi kiri wadah avatar digital **pas sepenuhnya dengan tepi kiri layar** (inilah yang ditangkap selama siaran langsung,
+ Ternyata #main memiliki spasi putih 16px di sisi kiri + 1px batas wadah + 14px sudut membulat → ada batas hitam di sebelah kiri setelah dipotong).
+ Pemrosesan: Kembalikan padding kiri ke nol + hapus batas kiri dan sudut membulat kiri wadah; pertahankan sisi kanan/atas dan bawah sebagaimana adanya. */
 #main{flex:1; display:flex; min-height:0; padding:12px 16px 12px 0; gap:0; --rightW:420px; --splitW:10px}
 #videoWrap{flex:1 1 auto; display:flex; align-items:center; justify-content:center; min-width:0;
   background:var(--panel2); border:1px solid var(--line); border-left:0; border-radius:0 14px 14px 0;
   position:relative; overflow:hidden}
 #videoWrap video{width:100%; height:100%; object-fit:contain; background:transparent}
-/* 未连线底图: 上一次连线数字人的原始图(纯显示层, 不参与任何连线逻辑; 连线即隐藏) */
+/* Gambar dasar tidak terhubung: Gambar asli terakhir kali avatar digital terhubung (lapisan tampilan murni, tidak berpartisipasi dalam logika koneksi apa pun; tersembunyi saat terhubung) */
 #avatarStill{position:absolute; inset:0; width:100%; height:100%; object-fit:contain;
   background:transparent; user-select:none; pointer-events:none}
-/* 连线提示条: 全部钉在容器底部(含 创建中/入会中/失败/断线), 上方空间让给底图 */
+/* Perintah koneksi: Semua disematkan ke bagian bawah wadah (termasuk membuat/bergabung/gagal/terputus), dan ruang di atas diberikan ke gambar dasar */
 #mask{position:absolute; inset:auto 0 0 0; display:flex; flex-direction:column; gap:10px; align-items:center;
   padding:22px 16px 16px; background:linear-gradient(180deg, rgba(8,12,20,0), rgba(8,12,20,.92) 42%);
   backdrop-filter:blur(2px); z-index:5}
 #mask h2{font-size:17px; font-weight:600}
 #mask .cap{color:var(--dim); font-size:13px; text-align:center; max-width:86%}
 #mask .maskRow{display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap}
-/* ⏺ 自动录播开关(2026-10-23, 2026-10-23 二次改: 开/关必须有肉眼级差异)
-   关 = 空心灰点 + 描边灰字 + 灰底;开 = 实心红底 + 白字 + 白色实心点 + 呼吸光环。
-   两种状态连"形状"都不同(描边 vs 实心块), 扫一眼就能区分, 不靠猜颜色。 */
+/* ⏺ Sakelar perekaman dan penyiaran otomatis (23-10-2026, perubahan detik 23-10-2026: harus ada perbedaan ketinggian dengan mata telanjang antara hidup/mati)
+ Mati = titik abu-abu berongga + teks abu-abu guratan + latar belakang abu-abu; Aktif = latar belakang merah solid + teks putih + titik putih solid + lingkaran cahaya pernapasan.
+ Kedua keadaan ini bahkan berbeda dalam "bentuk" (guratan vs balok padat), dan Anda dapat membedakannya secara sekilas tanpa harus menebak warnanya. */
 #btnRec{font-size:13px; font-weight:600; padding:9px 16px; border-radius:10px; cursor:pointer;
   white-space:nowrap; transition:all .18s; display:inline-flex; align-items:center; gap:7px;
   border:1px solid #3b465a; background:#141b28; color:#8b97ab}
@@ -68,7 +68,7 @@ button.ghost{background:transparent}
 #btnRec:disabled{opacity:.6; cursor:wait}
 @keyframes recPulse{0%,100%{box-shadow:0 0 0 2px rgba(255,255,255,.4)}
   50%{box-shadow:0 0 0 7px rgba(255,255,255,0)}}
-/* ↻ 手动拉取录播: 中性次要按钮, 别和开关抢视觉 */
+/* ↻ Perekaman tarik manual: Tombol sekunder netral, tidak bersaing dengan sakelar secara visual */
 #btnRecFetch{font-size:12px; padding:9px 13px; border-radius:10px; cursor:pointer; white-space:nowrap;
   border:1px solid #2f3a4d; background:transparent; color:#7f8b9f; transition:all .18s}
 #btnRecFetch:hover{border-color:#66748d; color:#c9d3e2}
@@ -77,8 +77,8 @@ button.ghost{background:transparent}
   background:rgba(8,12,20,.55); cursor:pointer; font-size:15px; color:#fff}
 #rightPanel{flex:0 0 var(--rightW); display:flex; flex-direction:column; min-width:0; max-width:none; position:relative;
   background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden}
-/* 拖动条(2026-10-20): 视频区与右栏之间, 拖它调宽度(240px ~ 屏宽75%), 双击复位 420px。
-   16px 的透明命中区 + 常驻可见的 7px 圆角条 + 中间 ⋮⋮ 抓点, hover/拖动变金色。 */
+/* Drag bar (20-10-2026): Antara area video dan kolom kanan, seret untuk menyesuaikan lebar (240px ~ 75% dari lebar layar), klik dua kali untuk mengatur ulang ke 420px.
+ Area klik transparan 16 piksel + bilah sudut membulat 7 piksel yang terlihat secara permanen + titik ambil tengah ⋮⋮, arahkan/seret untuk berubah menjadi emas. */
 #main.dragging{user-select:none; cursor:col-resize}
 #splitter{flex:0 0 16px; cursor:col-resize; position:relative; background:transparent; touch-action:none}
 #splitter::before{content:''; position:absolute; left:50%; top:3%; bottom:3%; width:8px;
@@ -99,18 +99,18 @@ button.ghost{background:transparent}
 .tr.srv{align-self:center; color:#6d7f99; font-size:11px; font-family:Consolas,monospace; max-width:98%}
 .tr b{color:var(--acc); font-weight:600}
 
-/* ── 底栏 ── */
+/* ── Kolom bawah ── */
 #bottom{display:flex; gap:8px; align-items:center; padding:10px 16px; border-top:1px solid var(--line)}
 #txt{flex:1; background:#0d1526; border:1px solid var(--line); color:var(--txt); border-radius:10px;
   padding:10px 12px; font-size:14px; outline:none}
 #txt:focus{border-color:#3b82f6}
-/* 直发输入框(2026-10-11): 右下角, type9 直发 Vidu 不经 LLM, 紫色系与聊天框区分 */
+/* Kotak input rambut lurus (2026-10-11): pojok kanan bawah, Vidu rambut lurus type9 tanpa LLM, warna ungu dan kotak chat */
 #txtCmd{flex:1; background:#131024; border:1px solid #3d3370; color:var(--txt); border-radius:10px;
   padding:10px 12px; font-size:14px; outline:none}
 #txtCmd::placeholder{color:#8480b3}
 #txtCmd:focus{border-color:#8b5cf6}
 button.cmdsend{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none}
-/* Stage B: 自动匹配开关行 + 确认条(疑似指令一键直发) */
+/* Tahap B: Baris sakelar pencocokan otomatis + bilah konfirmasi (instruksi yang diduga dikirim langsung dengan satu klik) */
 #autoRow select{background:#0d1526; border:1px solid var(--line); color:var(--txt);
   border-radius:8px; padding:6px 8px; font-size:12px; outline:none}
 #confirmBar{position:fixed; right:16px; bottom:64px; z-index:90; display:flex;
@@ -124,7 +124,7 @@ button.cmdsend{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none}
 #confirmBar .no{background:transparent; border:1px solid var(--line); color:var(--dim)}
 #confirmBar .csrc{color:var(--dim); font-size:11px}
 
-/* ── 歌词面板(音乐软件式): 数字人左侧居中, 历史行上滚缩小渐隐, 当前行高亮 ── */
+/* ── Panel lirik (jenis perangkat lunak musik): avatar digital Kiri tengah, baris riwayat bergulir ke atas dan menghilang, baris saat ini disorot ── */
 #lyricBox{position:absolute; left:26px; top:50%; transform:translateY(-50%);
   width:min(340px, 42%); height:308px; overflow:hidden; z-index:45; pointer-events:none;
   -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 22%,#000 78%,transparent 100%);
@@ -133,17 +133,17 @@ button.cmdsend{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none}
   transition:transform .45s cubic-bezier(.22,.61,.36,1)}
 #lyricBox .lyc{height:44px; display:flex; align-items:center; color:#95aac7; font-size:15px;
   font-weight:500; letter-spacing:.5px;
-  /* 阴影走 CSS 变量(设置抽屉「阴影强度」4 档): 原来写死 4 层黑阴影, 两层向下散 6px/14px,
-     视觉上像在歌词下面垫了一条灰黑底衬(用户 2026-10-10 反馈) → 默认改成紧贴柔影 */
+  /* Variabel CSS jalur bayangan (atur laci "Kekuatan Bayangan" ke 4 level): Awalnya diprogram dengan 4 lapisan bayangan hitam, dua lapisan tersebar ke bawah pada 6px/14px,
+ Secara visual, sepertinya ada latar belakang abu-abu dan hitam di bawah lirik (umpan balik pengguna 10-10-2026) → Defaultnya diubah menjadi mendekati bayangan lembut */
   text-shadow:var(--lyr-sh, 0 1px 2px rgba(0,0,0,.45));
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   transition:color .3s, font-size .3s, opacity .3s; opacity:.5}
 #lyricBox .lyc.on{color:#fff; font-size:24px; font-weight:700; opacity:1;
-  /* 当前行: 紧贴柔影 + 一点点中性暗晕(默认不含偏蓝光晕) */
+  /* Baris saat ini: Tutup bayangan lembut + sedikit lingkaran cahaya netral (default tidak mengandung lingkaran cahaya biru) */
   text-shadow:var(--lyr-sh-on, 0 1px 3px rgba(0,0,0,.6), 0 2px 9px rgba(0,0,0,.32))}
 
-/* ── 画面内「字幕 + 事件」覆盖层(推流可见): 水平居中, Y 在歌词层下方; 纯覆盖、零布局位移 ──
-   位置/字号/行数/淡出都走设置抽屉(写入 config.json 的 stage 段), 由 applyCapCfg() 打 CSS 变量 */
+/* ── Hamparan "Subtitel + Acara" di layar (terlihat selama streaming push): Berada di tengah horizontal, Y berada di bawah lapisan lirik; cakupan murni, perpindahan tata letak nol ──
+ Posisi/ukuran font/jumlah garis/fade out semuanya diatur di laci (ditulis di bagian stage config.json), dan variabel CSS diatur oleh applyCapCfg() */
 #capOverlay{position:absolute; left:50%; transform:translateX(-50%);
   top:calc(50% + var(--cap-off, 200px));
   width:min(76%, 760px); z-index:46; pointer-events:none; text-align:center; opacity:1;
@@ -158,8 +158,8 @@ button.cmdsend{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none}
 #capOverlay .cap.user{color:#a9e4ff}
 #capOverlay .cap.sys{color:#ffd8a2; font-size:calc(var(--cap-font, 17px) - 2px); font-weight:500}
 
-/* ── 动作指令特效(2026-10-14 用户要求): 画面**中间偏右**, 从弹幕里精简出的指令滚动展示,
-   最近真正命中的那条高亮放大 + 一点点小礼花(克制)。纯覆盖、pointer-events:none, 不占布局 ── */
+/* ── Efek khusus perintah tindakan (permintaan pengguna 2026-10-14): **kanan tengah** layar, tampilan gulir perintah yang disederhanakan dari komentar live,
+ Sorot amplifikasi yang lagi ngehits akhir-akhir ini + sedikit kilauan (pengekangan). Cakupan murni, peristiwa penunjuk: tidak ada, tidak menempati tata letak── */
 #cmdFx{position:absolute; right:5.5%; top:50%; transform:translateY(-50%); z-index:45;
   height:172px; width:36%; pointer-events:none; overflow:visible}
 #cmdFx .row{position:absolute; right:0; top:0; font-size:12.5px; line-height:1.6;
@@ -171,19 +171,19 @@ button.cmdsend{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none}
 #cmdFx .row.deny{color:#ff9d9d; text-decoration:line-through; text-decoration-thickness:1px}
 #cmdFx .row.blocked{color:#6f7d91}
 
-/* 演示模式图例(只在 ?fxdemo=1 显示, 直播画面永不出现) —— 用来说明每种灰/色/符号的含义 */
+/* Legenda mode demo (hanya ditampilkan di ?fxdemo=1, layar langsung tidak akan pernah muncul) - digunakan untuk menjelaskan arti setiap abu-abu/warna/simbol */
 #fxLegend{position:absolute; left:14px; top:14px; z-index:46; pointer-events:none;
   font-size:11.5px; line-height:1.7; color:#c9d6e6; background:rgba(8,14,24,.58);
   border:1px solid rgba(120,150,190,.26); border-radius:8px; padding:8px 11px; max-width:250px;
   text-shadow:0 1px 2px rgba(0,0,0,.6)}
 #fxLegend b{color:#fff}
-/* 命中牌(用户 2026-10-14 五次调整): 字号只比普通行大一点点(15.5px vs 12.5px, 落定后 ~1.06 倍),
-   圆角 16px; 配色 = 沙金文字 #DFBE96 + 暗红描边 #970804(牌底与辉光同步偏暖红, 免得和紫蓝底打架);
-   华丽感 = 极淡对角高光 + 呼吸暖光 + 环形冲击波 + 玻璃反光 + 逐字浮现 */
+/* Kartu hit (pengguna disesuaikan lima kali pada 14-10-2026): Ukuran font hanya sedikit lebih besar dari garis normal (15,5 piksel vs 12,5 piksel, ~1,06 kali setelah diselesaikan),
+ Sudut membulat 16 piksel; pencocokan warna = teks aluvial #DFBE96 + guratan merah tua #970804 (bagian bawah kartu dan cahayanya disinkronkan dengan warna merah hangat untuk menghindari pertarungan dengan bagian bawah ungu dan biru);
+ Perasaan indah = sorotan diagonal yang sangat ringan + hembusan cahaya hangat + gelombang kejut melingkar + pantulan kaca + kemunculan kata demi kata */
 #cmdFx .row.hit{font-size:15.5px; font-weight:800; color:#DFBE96; opacity:1; padding:2px 12px;
   border-radius:16px; letter-spacing:.4px; overflow:visible;
-  /* ⚠️ 这里绝不能写 position:relative —— 会覆盖 .row 的 absolute, 命中牌被撑满容器宽度(边框变长)。
-     绝对定位的行本身就是 positioned ancestor, ::after / .ring / 粒子都不需要它(2026-10-14 踩坑) */
+  /* ⚠️ Anda tidak boleh menulis position:relative di sini - ini akan menimpa absolut .row, dan kartu hit akan terisi sesuai lebar wadah (batasnya akan menjadi lebih panjang).
+ Garis yang diposisikan secara absolut itu sendiri diposisikan sebagai leluhur, ::after / .ring / partikel tidak memerlukannya (14-10-2026 Trampling) */
   background:
     linear-gradient(135deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,0) 46%),
     linear-gradient(135deg, rgba(48,18,14,.74), rgba(70,26,18,.62));
@@ -191,13 +191,13 @@ button.cmdsend{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none}
   box-shadow:0 0 16px rgba(238,160,140,.22), 0 2px 10px rgba(0,0,0,.45),
              inset 0 1px 0 rgba(255,235,210,.10);
   text-shadow:0 0 10px rgba(223,190,150,.60), 0 1px 3px rgba(0,0,0,.85);
-  /* ⚠️ 只留 box-shadow 的呼吸动画: transform 交给 JS 逐帧插值(丝滑上浮),
-     若这里再放 transform 动画, fill-mode 会覆盖内联 transform → 位置又变成"跳" */
+  /* ⚠️ Hanya animasi pernapasan box-shadow yang tersisa: transformasi diserahkan ke JS untuk interpolasi frame-by-frame (silky floating),
+ Jika Anda memasang animasi transformasi lagi di sini, mode pengisian akan menimpa transformasi sebaris → posisinya akan menjadi "lompat" lagi */
   animation:cmdGlow 2.4s ease-in-out infinite alternate}
-/* 逐字浮现(第 2 个华丽特效): 每个字依次从下方淡入 */
+/* Munculkan kata demi kata (efek khusus cantik kedua): Setiap kata menghilang dari bawah secara bergantian */
 #cmdFx .row.hit .ch{display:inline-block; opacity:0; animation:cmdCh .26s ease-out both}
 @keyframes cmdCh{from{opacity:0; transform:translateY(4px) scale(.86)} to{opacity:1; transform:none}}
-/* 玻璃反光: 命中后一道斜光扫过一次(只跑一次, 跑完留在画外不可见) */
+/* Pantulan kaca: Cahaya miring menyapu satu kali setelah terkena (hanya berjalan satu kali, dan tetap tidak terlihat di luar layar setelah berlari) */
 #cmdFx .row.hit::after{content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
   background:linear-gradient(105deg, rgba(255,255,255,0) 34%, rgba(255,255,255,.34) 50%, rgba(255,255,255,0) 66%);
   background-size:240% 100%; background-position:130% 0;
@@ -208,31 +208,31 @@ button.cmdsend{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none}
                             inset 0 1px 0 rgba(255,235,210,.10)}
                    to{box-shadow:0 0 26px rgba(238,160,140,.38), 0 2px 10px rgba(0,0,0,.45),
                             inset 0 1px 0 rgba(255,235,210,.14)}}
-/* 环形冲击波(命中瞬间从牌后扩散一圈) */
+/* Gelombang kejut melingkar (menyebar dari belakang kartu dalam lingkaran pada saat dipukul) */
 #cmdFx .ring{position:absolute; right:6px; top:50%; width:24px; height:24px; margin-top:-12px;
   border-radius:50%; border:1.5px solid rgba(255,229,178,.55); pointer-events:none;
   animation:cmdRing .65s ease-out forwards}
 @keyframes cmdRing{0%{transform:scale(.35); opacity:.85} 100%{transform:scale(5); opacity:0}}
-/* 新条目入场: 已改由 JS 逐帧插值(从下方滑入+淡入), .enter 动画停用 —— 它含 transform,
-   会覆盖内联 transform 造成"跳"和"看不见消散"(2026-10-14) */
+/* Entri baru: telah diubah menjadi interpolasi frame-by-frame JS (geser dari bawah + fade in), animasi .enter dinonaktifkan - berisi transformasi,
+ Akan menimpa transformasi sebaris yang menyebabkan "lompatan" dan "pembuangan tak terlihat" (14-10-2026) */
 #cmdFx .spark{position:absolute; right:8px; top:50%; border-radius:50%; line-height:1;
   pointer-events:none; animation:cmdSpark .95s ease-out forwards}
-/* 粒子拖尾(第 3 个华丽特效, 2026-10-14): 部分粒子带一小段渐隐光尾(方向为近似值, 全向都好看) */
+/* Ekor partikel (efek khusus cantik ketiga, 14-10-2026): Beberapa partikel memiliki ekor cahaya kecil yang memudar (arahnya merupakan nilai perkiraan, terlihat bagus ke segala arah) */
 #cmdFx .spark.trail::after{content:""; position:absolute; right:0; top:50%; width:13px; height:1.6px;
   transform:translateY(-50%); border-radius:2px; opacity:.7;
   background:linear-gradient(90deg, currentColor, rgba(255,255,255,0))}
 @keyframes cmdSpark{0%{transform:translate(0,0) scale(1); opacity:1}
   100%{transform:translate(var(--dx),var(--dy)) scale(.15); opacity:0}}
-/* 历史指令"化粒子消散"(用户 2026-10-14): 行内随机位置飘出细小暖色粒子, 越早的历史出得越快 */
+/* Perintah riwayat "Dispersi Partikel" (pengguna 14-10-2026): Partikel kecil berwarna hangat melayang keluar dari posisi acak dalam baris. Semakin awal sejarahnya, semakin cepat pula kemunculannya. */
 #cmdFx .dust{position:absolute; border-radius:50%; pointer-events:none;
   box-shadow:0 0 5px currentColor; animation:cmdDust .74s ease-out forwards}
 @keyframes cmdDust{0%{transform:translate(0,0) scale(1); opacity:.9}
   100%{transform:translate(var(--dx),var(--dy)) scale(.25); opacity:0}}
-/* 命中瞬间的"全屏极短泛光"已按用户要求撤掉(2026-10-14: "这个特效不要") */
+/* "Layar penuh mekar sangat singkat" pada saat tumbukan telah dihapus sesuai dengan kebutuhan pengguna (14-10-2026: "Efek khusus ini tidak diperlukan") */
 
-/* ── 会话日志·容器底部条(推流可见; 用户 2026-10-13): sys 事件镜像
-   「会话已创建 live_id=…」「会话已结束(user_end) · 计费 126s · 126 积分」等。
-   左对齐贴底(避开居中的 mask 按钮), 会话已创建时清旧; 隐私打码同 maskId ── */
+/* ── Log sesi·Bilah bawah wadah (terlihat di aliran dorong; pengguna 13-10-2026): pencerminan peristiwa sistem
+ "Sesi telah dibuat live_id=..." "Sesi telah berakhir (user_end) · Penagihan 126 detik · 126 poin" dll.
+ Rata kiri ke bawah (hindari tombol topeng di tengah), dihapus saat sesi dibuat; pengkodean privasi sama dengan maskId ── */
 #sessLog{position:absolute; left:0; right:0; bottom:0; z-index:6; display:none; flex-direction:column;
   align-items:flex-start; gap:2px; padding:14px 16px 7px; pointer-events:none; text-align:left;
   background:linear-gradient(180deg, transparent, rgba(4,10,20,.6) 45%)}
@@ -240,7 +240,7 @@ button.cmdsend{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none}
   text-shadow:0 1px 2px rgba(0,0,0,.6)}
 #sessLog .sl:first-child{opacity:.55}
 
-/* ── 点播歌单面板(挂在右侧字幕/事件区内, 只覆盖它不碰视频区; transform 滑入) ── */
+/* ── Panel playlist putar audio (digantung di area subtitle/acara di sebelah kanan, hanya menutupinya dan tidak menyentuh area video; mengubah slide ke dalam) ── */
 #btnStopSong{ font-weight:700 }
 #btnStopSong.on{ color:#ff7a7a; border-color:#ff7a7a80; box-shadow:0 0 10px #ff7a7a55 }
 #songs{position:absolute; inset:0; width:auto; background:var(--panel);
@@ -251,7 +251,7 @@ button.cmdsend{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none}
   border-bottom:1px solid var(--line); font-weight:600}
 #songs .sbar{display:flex; gap:6px; align-items:center; padding:8px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap}
 #songs .sbar input[type=text]{flex:1; min-width:120px}
-/* ── 快捷指令面板(同歌单: 右侧滑入, 只覆盖字幕/事件区) ── */
+/* ── Panel perintah pintasan (daftar lagu yang sama: geser dari kanan, hanya mencakup subtitle/area acara) ── */
 #cmds{position:absolute; inset:0; width:auto; background:var(--panel);
   border-left:1px solid var(--line); z-index:60; display:flex; flex-direction:column;
   transform:translateX(103%); transition:transform .25s ease; will-change:transform}
@@ -268,7 +268,7 @@ button.cmdsend{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none}
 #cmdGrid button.chip:active{transform:scale(.94)}
 #cmdGrid button.chip.sent{border-color:var(--acc); color:var(--acc); box-shadow:0 0 8px var(--acc)}
 #cmdGrid button.chip.merged{border-color:#DFBE96; color:#DFBE96; box-shadow:0 0 6px rgba(223,190,150,.55)}
-  /* 2026-10-29 点击即时状态: sending=请求中(灰蓝) / busy=已发出·等 Vidu 演(金色+呼吸小点) */
+  /* 29-10-2026 Klik status instan: mengirim=Meminta (abu-abu-biru) / sibuk=Terkirim·Menunggu kinerja Vidu (emas+titik pernapasan) */
   #cmdGrid button.chip.sending{border-color:#7f8fa6; color:#93a7c0; opacity:.85;
     box-shadow:0 0 0 2px rgba(147,167,192,.18) inset}
   #cmdGrid button.chip.busy{border-color:var(--acc); color:var(--acc); position:relative;
@@ -276,13 +276,13 @@ button.cmdsend{background:linear-gradient(135deg,#8b5cf6,#d946ef); border:none}
   #cmdGrid button.chip.busy::after{content:""; position:absolute; right:4px; top:4px; width:5px; height:5px;
     border-radius:50%; background:var(--acc); animation:cmdBusy 1s ease-in-out infinite}
   @keyframes cmdBusy{0%,100%{opacity:.3}50%{opacity:1}}
-/* 🎲 拟人化「随机表演」(2026-10-16 用户点单): 组标题行里的开关 + 两个下拉 + 顶栏运行指示 */
+/* 🎲 "Pertunjukan Acak" antropomorfik (diurutkan oleh pengguna pada 16-10-2026): peralihan di baris judul grup + dua tarik-turun + petunjuk pengoperasian bilah atas */
 #cmdGrid .cgroup h4.rndh{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
 #rndBtn{background:#0d1526; border:1px solid var(--line); color:var(--txt); border-radius:8px;
   padding:2px 8px; font-size:12px; font-weight:600; cursor:pointer}
 #rndBtn:hover{border-color:var(--acc); color:var(--acc)}
 #rndBtn.on{border-color:#DFBE96; color:#DFBE96; box-shadow:0 0 8px rgba(223,190,150,.45)}
-/* ✏️ 快捷指令编辑模式(2026-10-20): 拖拽排序 / × 隐藏 / 已隐藏行可恢复 */
+/* ✏️ Mode pengeditan pintasan (20-10-2026): Penyortiran seret dan lepas / × baris tersembunyi / tersembunyi dapat dipulihkan */
 #btnCmdEdit.on{border-color:#DFBE96; color:#DFBE96; box-shadow:0 0 8px rgba(223,190,150,.45)}
 #cmdGrid.editing .chipwrap{cursor:grab}
 .chipwrap{display:inline-flex; align-items:center; gap:2px; position:relative}
@@ -302,7 +302,7 @@ button.ghost.mini{padding:1px 6px; font-size:11px; margin-left:8px}
 #rndEvery,#rndBias{background:#0d1526; border:1px solid var(--line); color:var(--txt);
   border-radius:8px; padding:2px 4px; font-size:12px; font-weight:400}
 #rndBadge{cursor:pointer; border-color:#DFBE96 !important; color:#DFBE96}
-/* ── 参考图面板(换装 / 拿起商品 / 换背景 · type11): 同歌单/快捷指令, 右侧滑入只盖字幕区 ── */
+/* ── Panel gambar referensi (ganti pakaian / ambil produk / ganti latar belakang · ketik11): daftar lagu / perintah pintasan yang sama, geser ke kanan untuk menutupi area subtitle saja ── */
 #refs{position:absolute; inset:0; width:auto; background:var(--panel);
   border-left:1px solid var(--line); z-index:60; display:flex; flex-direction:column;
   transform:translateX(103%); transition:transform .25s ease; will-change:transform}
@@ -314,7 +314,7 @@ button.ghost.mini{padding:1px 6px; font-size:11px; margin-left:8px}
 #refs .sbar button{padding:5px 10px; border-radius:9px; cursor:pointer}
 #refThumb{flex:1; min-height:0; overflow:auto; padding:10px 14px}
 #refThumb img{max-width:100%; border-radius:10px; border:1px solid var(--line); display:block}
-/* ── 口播工作台(2026-10-26): 右侧滑入面板 ── */
+/* ── Meja Kerja Penyiaran Lisan (26-10-2026): Geser ke panel di sebelah kanan ── */
 #koubo{position:absolute; inset:0; width:auto; background:var(--panel);
   border-left:1px solid var(--line); z-index:70; display:flex; flex-direction:column;
   transform:translateX(103%); transition:transform .25s ease; will-change:transform}
@@ -347,7 +347,7 @@ button.ghost.mini{padding:1px 6px; font-size:11px; margin-left:8px}
 
 #refThumb .hint{color:var(--dim); font-size:12px; line-height:1.7}
 #refThumb .hint b{color:#DFBE96; font-weight:600}
-/* ── 音色热切面板(同歌单/指令: 右侧滑入) ── */
+/* ── Panel nada panas (daftar/perintah lagu yang sama: geser dari kanan) ── */
 #voicePill{cursor:pointer; user-select:none}
 #voicePill::after{content:" ▾"; font-size:10px; opacity:.7}
 #vpanel{position:absolute; inset:0; width:auto; background:var(--panel);
@@ -393,7 +393,7 @@ button.ghost.mini{padding:1px 6px; font-size:11px; margin-left:8px}
 #songGrid .songlib span.ar{margin-left:auto; color:#61728c; font-size:10px}
 #songGrid .songlib:hover{color:#f3d9b6}
 
-/* ── 设置抽屉(挂在右侧字幕/事件区内, 只覆盖它不碰视频区; transform 滑入不触发重排) ── */
+/* ── Siapkan laci (digantung di area subtitle/acara di sebelah kanan, hanya menutupinya dan tidak menyentuh area video; menggeser transformasi tidak memicu perubahan posisi) ── */
 #drawer{position:absolute; inset:0; width:auto; background:var(--panel);
   border-left:1px solid var(--line); z-index:50; display:flex; flex-direction:column;
   transform:translateX(103%); transition:transform .25s ease; will-change:transform}
@@ -420,7 +420,7 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
 .toast.bad{border-color:var(--bad); color:#ffb4b4}
 @keyframes fade{from{opacity:0; transform:translateY(-6px)}to{opacity:1}}
 .kbd{color:#61728c; font-size:11px}
-/* 📊 统计数字变化动效(2026-11-01 用户要求"丝滑") */
+/* 📊 Animasi perubahan statistik (01-11-2026 pengguna meminta "halus") */
 @keyframes stBump{
   0%   { transform:scale(1);    text-shadow:0 0 0 rgba(140,190,255,0); }
   28%  { transform:scale(1.14); text-shadow:0 0 10px rgba(140,190,255,.85); }
@@ -596,7 +596,7 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
 
   <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
     <input type="text" id="chName" placeholder="nama grup baru, mis.: jurus andalan" style="flex:1">
-    <button class="ghost" id="chAdd">＋ Tambah grup</button>
+    <button class="ghost" id="chAdd">+ Tambah grup</button>
   </div>
   <textarea id="chSteps" placeholder="satu perintah aksi per baris (dijalankan berurutan), mis.: &#10;twintail&#10;dekat ke kamera lihat komentar&#10;miringkan kepala sambil senyum" style="width:100%;height:88px;background:#0d1526;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font:13px/1.5 inherit"></textarea>
   <div style="display:flex;gap:6px;margin-top:8px">
@@ -629,8 +629,8 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
 
 <div id="confirmBar" style="display:none"></div>
 
-<!-- 🖼 参考图面板(2026-10-17 接入 type=11 prompt_operation): 换装 / 拿起指定商品 / 换背景。
-     三条铁律: ①成功无回执(数秒内画面自己变) ②换装别传 kind、图里不能有人脸 ③切换前先还原并等 15~20s -->
+<!-- 🖼 Panel gambar referensi (tipe akses 2026-10-17=11 prompt_operation): Ganti pakaian / ambil produk yang ditentukan / ganti latar belakang.
+ Tiga aturan penting: ①Tidak ada pengakuan keberhasilan (layar akan berubah secara otomatis dalam beberapa detik) ②Jangan mengunggah jenis saat berganti pakaian, tidak ada wajah di gambar ③Pulihkan dan tunggu 15~20 detik sebelum beralih -->
 <div id="refs">
   <div class="shead"><span>🖼 Gambar referensi <span style="color:var(--dim); font-weight:400">ganti baju · pegang produk · ganti latar (berlaku dalam sesi)</span></span>
     <button class="ghost" id="btnRefsX">✕</button></div>
@@ -712,7 +712,7 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
     <div class="sect"><h3>⭐ Member khusus (sambut otomatis saat masuk)</h3>
       <div class="row"><input type="text" id="ptNick" placeholder="nickname TikTok/Douyin (harus persis)" style="width:130px">
         <input type="text" id="ptAlias" placeholder="Sapaan (boleh kosong)" style="width:100px">
-        <button id="btnPtAdd" class="ghost">＋ Tambah</button></div>
+        <button id="btnPtAdd" class="ghost">+ Tambah</button></div>
       <div class="row"><input type="text" id="ptNote" placeholder="Catatan, mis.: penonton lama, suka lagu lawas" style="flex:1">
         <button id="btnPtTest" class="ghost">🔊 Tes sambutan</button></div>
       <div id="ptList" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px"></div>
@@ -821,11 +821,11 @@ input[type=text]:focus,textarea:focus{border-color:#3b82f6}
 
 <div id="toasts"></div>
 
-<!-- 🎬 固定编排(2026-11-01) -->
+<!-- 🎬 Pengaturan tetap (2026-11-01) -->
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-/* 2026-10-17: 页面脚本任何未捕获错误都显式提示 —— 之前一个 TDZ 报错让"连线按钮没反应"且完全静默 */
+/* 17-10-2026: Setiap kesalahan yang tidak tertangkap dalam skrip halaman diminta secara eksplisit - kesalahan TDZ sebelumnya membuat "tombol koneksi tidak merespons" dan benar-benar senyap */
 window.addEventListener("error", e => {
   try { toast("Kesalahan skrip halaman: " + (e.message || e), true); } catch(_) {}
   try { console.error("[stage error]", e.message, e.filename + ":" + e.lineno); } catch(_) {}
@@ -851,12 +851,12 @@ async function api(path, opt){
 }
 function trAdd(role, text, key){
   if (key != null){ if (trAdd._seen === undefined) trAdd._seen = new Set();
-    if (trAdd._seen.size > 8000) trAdd._seen.clear();   // 长跑防膨胀(2026-10-13): 纯去重缓存, 清掉最多重画一条
+    if (trAdd._seen.size > 8000) trAdd._seen.clear();   // Anti-bloat yang berjalan jarak jauh (13-10-2026): Cache deduplikasi murni, hapus dan gambar ulang paling banyak satu
     if (trAdd._seen.has(key)) return; trAdd._seen.add(key); }
   const d = document.createElement("div");
   d.className = "tr " + role;
-  // 弹幕行已经自带【弹幕】前缀, 不要再套 "我 " (会读成"我 【弹幕】xxx", 也别扭)
-  if (role === "user" && !text.startsWith("【弹幕")){ d.textContent = "我 " + text; }
+  // Baris komentar live sudah dilengkapi awalan [komentar live], jangan pakai "I" (akan dilafalkan "I [komentar live]xxx", yang juga janggal)
+  if (role === "user" && !text.startsWith("[komentar live")){ d.textContent = "saya " + text; }
   else if (role === "dh"){
     const b = document.createElement("b"); b.textContent = "Dia ";
     d.append(b, document.createTextNode(text));
@@ -865,18 +865,18 @@ function trAdd(role, text, key){
   list.appendChild(d);
   while (list.children.length > 300) list.removeChild(list.firstChild);
   list.scrollTop = list.scrollHeight;
-  capPush(role, text);          // 同步一份到画面内覆盖层(推流可见)
-  if (role === "sys") sessAdd(text);   // 同步一份到视频容器底部会话日志条(推流可见)
+  capPush(role, text);          // Sinkronkan salinan ke overlay di layar (terlihat di aliran dorong)
+  if (role === "sys") sessAdd(text);   // Sinkronkan salinan ke bilah log sesi di bagian bawah penampung video (terlihat di aliran push)
 }
 
-/* ── 会话日志·底部条: sys 事件镜像(会话已创建/已结束·计费/强制挂断/点播…)。
-   与右侧字幕/事件同源; 隐私打码走 maskId(推流画面不上内部 ID, 可在设置里关);
-   CAP_SYS_NOISE 的运维噪音同样不上; 新会话的「会话已创建」自动清掉上一场 ── */
+/* ── Log sesi·Bilah bawah: pencerminan acara sistem (sesi dibuat/berakhir·penagihan/penutup paksa/putar audio...).
+ Sumber yang sama dengan subtitle/acara di sebelah kanan; gunakan maskId untuk pengkodean privasi (ID internal tidak ditampilkan di layar push, dan dapat dimatikan di pengaturan);
+ Kebisingan pengoperasian dan pemeliharaan CAP_SYS_NOISE juga tidak terlalu tinggi; "Sesi Dibuat" dari sesi baru secara otomatis menghapus sesi sebelumnya── */
 function sessAdd(text){
   const box = $("sessLog"); if (!box) return;
   const t = maskId((text || "").trim());
   if (!t || CAP_SYS_NOISE.some(w => t.includes(w))) return;
-  if (/^会话已创建/.test(t)) box.replaceChildren();
+  if (/^Sesi dibuat/.test(t)) box.replaceChildren();
   const d = document.createElement("div");
   d.className = "sl"; d.textContent = t;
   box.appendChild(d);
@@ -884,12 +884,12 @@ function sessAdd(text){
   box.style.display = "flex";
 }
 
-/* ───── 画面内「字幕 + 事件」覆盖层: 最近 3 条, 静默 20 秒淡出 ─────
-   为什么单独做一层: 右侧容器是主播自己看的, 推流出去观众看不到;
-   这一层 absolute 覆盖在数字人画面上(居中, Y 在歌词下方), 不改任何布局 → 零位移。 */
-/* 隐私打码（用户 2026-10-10）: 这个页面会被推流到直播间, 会话/推流端/频道 ID 一律不上屏。
-   只打码"内部标识", 不动正常文案; 桥的日志文件里仍保留完整 ID 供排查。
-   不是密钥级泄露(调 Vidu 要 API Key、进 RTC 要令牌), 但内部 ID 没必要给观众看。 */
+/* ───── Hamparan "Subtitel + Acara" di layar: 3 terakhir, diam selama 20 detik dan menghilang ─────
+ Mengapa membuat lapisan terpisah: Wadah di sebelah kanan adalah untuk dilihat oleh host, dan penonton tidak dapat melihatnya ketika didorong keluar;
+ Lapisan ini menutupi layar avatar digital secara mutlak (di tengah, Y di bawah lirik), tanpa mengubah tata letak apa pun → perpindahan nol. */
+/* Pengkodean privasi (pengguna 10-10-2026): Halaman ini akan dikirim ke ruang live, dan ID sesi/klien push/saluran tidak akan ditampilkan di layar.
+ Hanya "identifikasi internal" yang diberi kode, dan copywriting normal tidak diubah; ID lengkap masih disimpan dalam file log jembatan untuk pemecahan masalah.
+ Ini bukan kebocoran tingkat kunci (Anda memerlukan Kunci API untuk memanggil Vidu, dan token untuk masuk ke RTC), tetapi tidak perlu menunjukkan ID internal kepada audiens. */
 function maskId(s){
   if (!capCfg.maskIds) return s;
   return String(s == null ? "" : s)
@@ -901,34 +901,34 @@ function maskId(s){
 
 const capLines = [];
 let capFadeTimer = null;
-/* ── 画面层不显示的系统提示(纯运维噪音; 右侧面板照旧全留, 方便排查) ──
-   用户 2026-10-10: 「弹幕播报让位给歌曲/用户操作」这类也不该给观众看。
-   要再屏蔽别的, 往这里加关键词即可。 */
+/* ── Perintah sistem yang tidak ditampilkan pada lapisan layar (hanya kebisingan pengoperasian dan pemeliharaan; panel kanan masih utuh untuk memudahkan pemecahan masalah) ──
+ Pengguna 10-10-2026: "Siaran komentar live memberi jalan pada lagu/operasi pengguna" tidak boleh ditampilkan kepada penonton.
+ Untuk memblokir yang lain, cukup tambahkan kata kunci di sini. */
 const CAP_SYS_NOISE = [
-  "弹幕播报让位", "弹幕播报被让位", "弹幕播报异常",
-  "歌曲播放中, 弹幕排队",
-  "LLM 回答超时", "LLM 失败", "TTS 失败",
-  "WS 已连接", "conn_init", "渲染侧就绪",
-  "喂流落后",                      // 桥侧诊断行(给主播看的), 不上画面
+  "memberi jalan", "melaporkan pengecualian",
+  "Lagu diputar, komentar live menunggu antrian",
+  "Waktu jawaban LLM habis", "LLM gagal", "TTS gagal",
+  "WS terhubung", "conn_init", "rendering sudah siap",
+  "kirim audio tertinggal",                      // Garis diagnostik sisi jembatan (untuk host), tidak muncul di layar
 ];
 
-/* 放歌期间让位: 歌词有专门的音乐面板, 这层再显示一遍就重复了(用户 2026-10-10)。
-   点歌瞬间就抑制(页面自己知道), 轮询负责"歌停/手动停止演唱后贴回来"。 */
+/* Memberi jalan selama pemutaran lagu: Ada panel musik khusus untuk lirik, dan lapisan ini akan diulang jika ditampilkan lagi (pengguna 10-10-2026).
+ Permintaan lagu langsung dihentikan (halaman itu sendiri mengetahuinya), dan polling bertanggung jawab untuk "menghentikan lagu/menghentikan nyanyian secara manual dan mempostingnya kembali". */
 let capSuppressed = false;
-let capLyricSet = new Set();          // 当前歌词行 → 永不上画面(安全网)
+let capLyricSet = new Set();          // Baris lirik saat ini → Tidak pernah muncul di layar (jaring pengaman)
 function capSuppress(on){
   on = !!on;
   if (on === capSuppressed) return;
   capSuppressed = on;
-  if (on) capLines.length = 0;        // 抑制期间不累积, 免得歌停后残留歌词
+  if (on) capLines.length = 0;        // Tidak ada akumulasi selama periode penindasan untuk menghindari sisa lirik setelah lagu berhenti.
   capRender();
 }
-/* 画面内字幕层配置(设置抽屉「画面内字幕层」段 → config.json 的 stage 段) */
+/* Konfigurasi lapisan subtitle dalam layar (setel laci bagian "Lapisan subtitle dalam layar" → bagian tahap config.json) */
 const capCfg = {on: true, offsetPx: 200, lines: 3, fontPx: 17, fadeSec: 20, showSys: true,
                 maskIds: true, shadow: "light"};
 
-/* 阴影强度 4 档(用户 2026-10-10: 原来的 4 层黑阴影在歌词下面像垫了条灰黑底色 → 默认调成"淡")
-   none=完全不要裸影 light=紧贴柔影(默认) medium=略强 strong=旧样式 */
+/* Intensitas bayangan 4 level (Pengguna 10-10-2026: 4 lapisan bayangan hitam asli seperti latar belakang abu-abu dan hitam di bawah lirik → defaultnya disetel ke "ringan")
+ none=Tidak ada bayangan telanjang sama sekali light=Mendekati bayangan lembut (default) medium=Sedikit lebih kuat kuat=Gaya lama */
 const SHADOW_STEPS = {
   none:   ["none", "none", "none"],
   light:  ["0 1px 2px rgba(0,0,0,.45)",
@@ -944,9 +944,9 @@ const SHADOW_STEPS = {
 function applyShadow(){
   const st = SHADOW_STEPS[capCfg.shadow] || SHADOW_STEPS.light;
   const r = document.documentElement.style;
-  r.setProperty("--lyr-sh", st[0]);       // 历史歌词行
-  r.setProperty("--lyr-sh-on", st[1]);    // 当前歌词行
-  r.setProperty("--cap-sh", st[2]);       // 画面内字幕层
+  r.setProperty("--lyr-sh", st[0]);       // baris lirik sejarah
+  r.setProperty("--lyr-sh-on", st[1]);    // baris lirik saat ini
+  r.setProperty("--cap-sh", st[2]);       // Lapisan subtitle dalam layar
 }
 function applyCapCfg(){
   const box = $("capOverlay"); if (!box) return;
@@ -956,7 +956,7 @@ function applyCapCfg(){
   if (!capCfg.on){ box.style.display = "none"; return; }
   capRender();
 }
-function capMaxLines(){                            // 视频区越矮显示越少, 免得贴到底边被裁
+function capMaxLines(){                            // Semakin pendek area video, maka akan semakin kecil tampilannya agar tidak terpotong jika menempel di bagian bawah.
   const h = ($("videoWrap") || {}).clientHeight || 800;
   const fit = h < 520 ? 1 : (h < 660 ? 2 : 4);
   return Math.max(1, Math.min(capCfg.lines, fit));
@@ -968,7 +968,7 @@ function capRender(){
   const shown = capLines.slice(-capMaxLines());
   const items = shown.map((l, i) => {
     const n = document.createElement("div");
-    const age = shown.length - 1 - i;             // 0 = 最新
+    const age = shown.length - 1 - i;             // 0 = terbaru
     n.className = "cap " + l.role + (age === 1 ? " old1" : (age >= 2 ? " old2" : ""));
     n.textContent = l.text;
     return n;
@@ -978,17 +978,17 @@ function capRender(){
 }
 window.addEventListener("resize", ()=>{ capRender(); });
 function capPush(role, text){
-  if (role === "srv") return;                     // RTC 技术事件不上画面(噪音)
-  if (!capCfg.on || capSuppressed) return;        // 放歌中/整层关闭 → 不收
-  if (role === "sys") return;                     // sys 事件(推流端已上线/已加入RTC频道/会话创建/点播…)不上画面中央,
-                                                  // 2026-10-13 起一律走底部「会话日志条」#sessLog(推流可见, 隐私打码同 maskId)
+  if (role === "srv") return;                     // Peristiwa teknis RTC tidak muncul di layar (noise)
+  if (!capCfg.on || capSuppressed) return;        // Memutar lagu/Menutup seluruh lapisan → Tidak ada koleksi
+  if (role === "sys") return;                     // sys events (terminal streaming sedang online/bergabung dengan saluran RTC/sesi dibuat/putar audio...) tidak muncul di tengah layar,
+                                                  // Mulai 13-10-2026, selalu buka "bilah log sesi" bagian bawah #sessLog (terlihat untuk streaming push, kode privasi sama dengan maskId)
   let t = String(text == null ? "" : text).trim();
   if (!t) return;
-  if (role === "user" && t.startsWith("【弹幕·未念】")) return;   // 只答不念的弹幕不上画面(用户 2026-10-10);
-  if (role === "user" && !t.startsWith("【弹幕")) return;   // 天工打字/命令不上画面(用户 2026-10-11): 观众只看弹幕和她的回答
-  if (role === "sys" && CAP_SYS_NOISE.some(k => t.includes(k))) return;   // 运维噪音不上画面
-  t = maskId(t);                                  // 只有画面层打码(会被推流); 右侧面板保留原始 ID
-  if (role === "dh" && capLyricSet.has(t)) return;   // 歌词行有专门的音乐面板, 别重复
+  if (role === "user" && t.startsWith("[komentar live · tidak dibaca")) return;   // komentar live yang hanya menjawab tapi tidak membaca tidak muncul di layar (pengguna 10-10-2026);
+  if (role === "user" && !t.startsWith("[komentar live")) return;   // Ketikan/perintah manual tidak muncul di layar (pengguna 11-10-2026): Penonton hanya melihat komentar live dan jawabannya
+  if (role === "sys" && CAP_SYS_NOISE.some(k => t.includes(k))) return;   // Kebisingan pengoperasian dan pemeliharaan tidak muncul di layar
+  t = maskId(t);                                  // Hanya lapisan gambar yang diberi kode (akan didorong); panel kanan menyimpan ID asli
+  if (role === "dh" && capLyricSet.has(t)) return;   // Ada panel musik khusus untuk baris liriknya, jangan diulangi
   capLines.push({role, text: t});
   while (capLines.length > 4) capLines.shift();
   const box = $("capOverlay"); if (!box) return;
@@ -1005,10 +1005,10 @@ function capClear(){
   capRender();
 }
 
-/* ───────── 连线 ───────── */
-/* 未连线底图: 上一次连线数字人的原始图。数据源与设置抽屉同款(/api/avatars 现成返回
-   current_avatar_id + 每个资产的原始图 URL, 临时上传图走 current_image_uri 兜底)。
-   纯显示层: 只在 mask 显示/隐藏的既有切换点多一行显隐, 不碰任何连线逻辑。 */
+/* ───────── Hubungkan ───────── */
+/* Gambar Dasar Tidak Terhubung: Gambar asli dari avatar digital terakhir kali terhubung. Sumber datanya sama dengan panel pengaturan (/api/avatars siap dikembalikan
+ current_avatar_id + URL gambar asli masing-masing aset, upload sementara gambar menggunakan current_image_uri).
+ Lapisan tampilan murni: hanya satu baris lagi yang ditampilkan dan disembunyikan pada titik peralihan tampilan topeng/tersembunyi, tanpa menyentuh logika koneksi apa pun. */
 async function loadAvatarStill(){
   const img = $("avatarStill");
   try{
@@ -1020,28 +1020,28 @@ async function loadAvatarStill(){
     }
     if (!src && d.current_image_uri) src = d.current_image_uri;
     if (src){ img.src = src; img.style.display = "block"; }
-  }catch(e){ /* 拉不到就保持深色底, 不影响任何功能 */ }
+  }catch(e){ /* Jika Anda tidak dapat menariknya keluar, jaga agar tetap gelap dan tidak akan mempengaruhi fungsi apa pun. */ }
 }
 function showAvatarStill(on){
   const img = $("avatarStill");
   img.style.display = (on && img.getAttribute("src")) ? "block" : "none";
 }
-/* ───────── ⏺ 自动录播开关(2026-10-23, 放在「开始连线」旁边) ─────────
-   打开 = 建会话时带 managed_rtc.enable_recording=true, 播完桥自动轮询 /recording
-   并把视频下载到 config.rtc.record_dir。⚠ 建会话时生效: 直播中切换要下一场才算。 */
+/* ───────── ⏺ Tombol perekaman dan penyiaran otomatis (23-10-2026, ditempatkan di sebelah "Mulai Menghubungkan") ─────────
+ Buka = setel Manage_rtc.enable_recording=true saat membuat sesi, polling/rekaman otomatis setelah siaran
+ Dan unduh videonya ke config.rtc.record_dir. ⚠ Berlaku saat membuat sesi: Peralihan selama siaran langsung hanya akan dihitung ke sesi berikutnya. */
 let recOn = false, recState = "";
 function renderRec(){
   const b = $("btnRec"); if (!b) return;
   b.classList.toggle("on", recOn);
   b.setAttribute("aria-pressed", recOn ? "true" : "false");
-  // 文案也直接给出结论, 不让人从"开/关"里猜; 圆点在 CSS 里(开=白色实心, 关=空心灰)
+  // Copywriting juga langsung memberikan kesimpulan, mencegah orang menebak-nebak dari "on/off"; titik-titiknya ada di CSS (on=putih solid, off=abu-abu berongga)
   b.textContent = recOn ? "Rekaman: aktif" : "Rekaman: nonaktif";
   b.title = recOn
     ? "aktif: saat mulai, sesi berikutnya direkam otomatis, setelah selesai otomatis diunduh ke lokal · klik lagi untuk matikan"
     : "nonaktif: klik untuk nyalakan, saat mulai, biarkan Vidu server merekam lalu auto-download (berlaku saat sesi dibuat)";
 }
 async function loadRec(){
-  try{ const d = await api("/api/record"); recOn = !!d.enabled; renderRec(); }catch(e){ /* 旧桥没有这个接口: 静默 */ }
+  try{ const d = await api("/api/record"); recOn = !!d.enabled; renderRec(); }catch(e){ /* Jembatan lama tidak memiliki antarmuka ini: diam */ }
 }
 async function toggleRec(){
   const b = $("btnRec"); if (b) b.disabled = true;
@@ -1127,7 +1127,7 @@ async function joinArtc(rtc){
     try{ engine.setRemoteViewConfig($("video"), uid, 2); }catch(e){}
     tryPlay();
   }
-  // viewer 只订阅不推流(上行音频走桥的 WS, 不经 RTC)
+  // Penampil hanya berlangganan tetapi tidak melakukan push streaming (audio uplink melewati jembatan WS tanpa melalui RTC)
   const call = async (m, ...a)=>{ if (typeof engine[m] === "function") await engine[m](...a); };
   try{ await call("setChannelProfile", "communication"); }catch(e){}
   try{ await call("setDefaultPublishLocalAudioStream", false); }catch(e){}
@@ -1135,8 +1135,8 @@ async function joinArtc(rtc){
   try{ await call("setDefaultSubscribeAllRemoteAudioStreams", true); }catch(e){}
   try{ await call("setDefaultSubscribeAllRemoteVideoStreams", true); }catch(e){}
   $("maskCap").textContent = "RTC Sedang masuk channel(" + rtc.provider + ") · channel " + maskId(rtc.channel_id) + " …";
-  // 2026-10-20: F5 后重连时, 服务端上一场的频道成员可能还没彻底掉线 → join 会 reject,
-  // 以前没兜住就弹「页面异步出错」。这里重试一次并给可读提示。
+  // 20-10-2026: Saat menyambung kembali setelah F5, anggota saluran dari sesi sebelumnya di server mungkin belum sepenuhnya terputus → bergabung akan ditolak,
+  // Di masa lalu, "Kesalahan asinkron halaman" akan muncul tanpa memperbaikinya. Coba lagi di sini dan berikan perintah yang dapat dibaca.
   let _joined = false, _lastErr = null;
   for (let attempt = 1; attempt <= 2 && !_joined; attempt++){
     try{
@@ -1219,15 +1219,15 @@ function startTimers(){
   }, 500);
 }
 
-/* ───────── 动作指令特效(2026-10-14 用户要求) ─────────
-   画面中间偏右: 把「从弹幕里精简出来的指令」做滚动展示, 最近真正命中的那条
-   高亮放大 + 一点点小礼花(克制)。数据来自 /api/live/status 的 dm_feed
-   (dm_router 记账: fire=已执行 / suggest=进确认条 / blocked=被闸门拦下 / deny=红线拒绝)。
-   ⚠️ 内容签名不变就不重画, 否则 1 秒一次的轮询会把命中动画每秒重播一遍。 */
+/* ───────── Efek khusus perintah tindakan (permintaan pengguna 14-10-2026) ─────────
+ Kanan tengah layar: Tampilan bergulir dari "perintah yang diringkas dari komentar live", yang baru-baru ini muncul
+ Sorot dan perbesar + sedikit kembang api (pengekangan). Data berasal dari dm_feed di /api/live/status
+ (dm_router akuntansi: api=dieksekusi/suggest=bilah konfirmasi/diblokir=diblokir oleh gerbang/tolak=ditolak oleh garis merah).
+ ⚠️ Jika tanda tangan konten tidak berubah, maka tidak akan digambar ulang. Jika tidak, polling setiap detik akan memutar ulang animasi hit setiap detik. */
 let cmdFxLastHit = 0, cmdFxEnterTs = 0, fxWasActive = false, fxDemoOn = false;
-/* 动作特效开关(2026-10-17 用户要求"能不能关掉"): 顶栏那颗 🎬 特效 药丸控制,
-   状态存 localStorage(刷新/重连后保持)。关掉时不渲染、并把已有行清空。 */
-const _fxq = new URLSearchParams(location.search).get("fx");     // ?fx=0/1 调试用(覆盖记忆值)
+/* Sakelar efek khusus aksi (17-10-2026 diminta pengguna "Bisakah dimatikan"): Yang ada di bilah atas 🎬 Kontrol pil efek khusus,
+ Status disimpan di Penyimpanan lokal (dipertahankan setelah penyegaran/koneksi ulang). Saat dimatikan, ini tidak akan dirender dan baris yang ada akan dihapus. */
+const _fxq = new URLSearchParams(location.search).get("fx");     // ?fx=0/1 untuk debugging (menimpa nilai memori)
 let FX_ON = (_fxq === "0") ? false : ((_fxq === "1") ? true : (localStorage.getItem("s2s.stage.cmdFx") !== "0"));
 function fxApply(){
   const box = $("cmdFx"), pill = $("fxPill");
@@ -1242,20 +1242,20 @@ function fxToggle(){
   toast(FX_ON ? "Efek aksi dinyalakan (ticker di sisi kanan)" : "Efek aksi dimatikan (sisi kanan tidak ditampilkan lagi)");
 }
 $("fxPill").addEventListener("click", fxToggle);
-const fxRows = new Map();     // ts → {el, born, kind, hit, idx}  (增量维护, 消散动画不被打断)
-const FX_KEEP = 7;            // 同时可见的历史指令条数上限
-const FX_GAP = 3;             // 行间距(px)
+const fxRows = new Map();     // ts → {el,born, kind, hit, idx} (pemeliharaan tambahan, animasi disipasi tidak terganggu)
+const FX_KEEP = 7;            // Batas atas jumlah petunjuk sejarah yang terlihat pada saat yang bersamaan
+const FX_GAP = 3;             // Spasi baris (px)
 
 function cmdFxMakeRow(it){
   const d = document.createElement("div");
   d.className = "row " + it.kind;
-  const mark = it.kind === "fire" ? ""                                  // 真正执行: 不加符号(用户 2026-10-14)
+  const mark = it.kind === "fire" ? ""                                  // Eksekusi nyata: tidak ditandatangani (pengguna 14-10-2026)
              : (it.kind === "suggest" ? "🧐 " : (it.kind === "deny" ? "🙅 " : ""));
   d.textContent = mark + (it.name || it.text || "");
   return d;
 }
 
-/* 命中牌内的"逐字浮现"(第 2 个华丽特效, 用户 2026-10-14): 每个字依次淡入(间隔 60ms) */
+/* "Muncul kata demi kata" di kartu hit (efek khusus cantik kedua, pengguna 14-10-2026): Setiap kata memudar secara berurutan (interval 60 md) */
 function cmdFxType(el, text){
   const t = (text || "").trim();
   if (!t) return;
@@ -1269,9 +1269,9 @@ function cmdFxType(el, text){
   });
 }
 function cmdFxBurst(el){
-  /* 命中爆发(用户 2026-10-14 多次调整): 环形冲击波 + 26 颗粒子(环形均匀迸发 + 下坠弧线)
-     + 两种形状(圆点 / 四角星✦) + 三色轮转(暖金 / 暖白 / 浅粉)
-     + **掺一点点暗红 #970804 当"余烬"**(用户觉得这个色好看但做边框太抢眼 → 放进粒子里, 每 6 颗 1 颗) */
+  /* Ledakan pukulan (beberapa penyesuaian oleh pengguna 14-10-2026): gelombang kejut melingkar + 26 partikel (ledakan seragam melingkar + busur jatuh)
+ + Dua bentuk (polkadot / bintang berujung empat✦) + Tiga rotasi warna (emas hangat / putih hangat / merah muda muda)
+ + **Tambahkan sedikit warna merah tua #970804 sebagai "bara"** (pengguna menganggap warna ini terlihat bagus tetapi pinggirannya terlalu mencolok → masukkan ke dalam partikel, 1 untuk setiap 6) */
   const COLORS = ["#ffd98a", "#fffaf0", "#ffc9dd"];
   const EMBER = "#970804";
   const ring = document.createElement("i");
@@ -1283,18 +1283,18 @@ function cmdFxBurst(el){
   for (let i = 0; i < N; i++){
     const s = document.createElement("i");
     s.className = "spark";
-    // 环形均匀分布 + 抖动(避免随机角度一侧空)
+    // Distribusi seragam berbentuk cincin + jitter (hindari sisi kosong pada sudut acak)
     const base = (360 / N) * i;
     const a = (base + (Math.random() * 2 - 1) * 12) * Math.PI / 180;
     const r = 20 + Math.random() * 42;
-    const dy = Math.sin(a) * r + 6 + Math.random() * 10;      // 略带回坠(像真礼花)
+    const dy = Math.sin(a) * r + 6 + Math.random() * 10;      // Dengan sedikit liontin (seperti kembang api asli)
     s.style.setProperty("--dx", (Math.cos(a) * r).toFixed(1) + "px");
     s.style.setProperty("--dy", dy.toFixed(1) + "px");
-    const isEmber = (i % 6 === 3);                            // 26 颗里约 4 颗暗红余烬
+    const isEmber = (i % 6 === 3);                            // 26 Rio 4 Bara Merah Tua
     const c = isEmber ? EMBER : COLORS[i % COLORS.length];
     s.style.color = c;
     const size = (3.5 + Math.random() * 3.5).toFixed(1) + "px";
-    if (i % 4 === 0){                                         // 每 4 颗一颗四角星
+    if (i % 4 === 0){                                         // Satu bintang berujung empat untuk setiap empat
       s.textContent = "✦";
       s.style.fontSize = (7 + Math.random() * 4).toFixed(1) + "px";
       s.style.background = "none";
@@ -1302,34 +1302,34 @@ function cmdFxBurst(el){
     } else {
       s.style.width = size; s.style.height = size;
       s.style.background = c;
-      // 暗红本身很暗, 用亮一档的红做辉光, 才有"余烬"感而不是黑点
+      // Merah tua sendiri sangat gelap. Gunakan warna merah yang lebih cerah sebagai pendar untuk memberikan kesan "bara api" daripada bintik hitam.
       s.style.boxShadow = isEmber ? "0 0 9px #d8452f" : "0 0 7px currentColor";
     }
     s.style.animationDelay = (Math.random() * 0.10).toFixed(2) + "s";
-    if (i % 3 === 0) s.classList.add("trail");                // 拖尾(第 3 个华丽特效): 约 1/3 的粒子带光尾
+    if (i % 3 === 0) s.classList.add("trail");                // Trailing (efek khusus cantik ketiga): Sekitar 1/3 partikel memiliki ekor ringan
     el.appendChild(s);
     setTimeout(()=>s.remove(), 1100);
   }
 }
 function cmdFxRender(feed){
   const box = $("cmdFx"); if (!box || !feed) return;
-  if (!FX_ON) return;                          // 开关关掉时不渲染(用户 2026-10-17)
+  if (!FX_ON) return;                          // Tidak ada rendering saat sakelar dimatikan (pengguna 17-10-2026)
   const recent = (feed.recent || []).slice(-FX_KEEP);
   const last = feed.last || {};
   const now = Date.now() / 1000;
   const live = new Set();
-  // ① 新增(节点**就地增量添加**, 不整块重画 → 位置/消散动画不被打断)
+  // ① Baru ditambahkan (simpul **penambahan tambahan di tempat**, tanpa menggambar ulang seluruh blok → animasi posisi/dispersi tidak akan terganggu)
   for (const it of recent){
     live.add(it.ts);
     if (!fxRows.has(it.ts)){
       const el = cmdFxMakeRow(it);
-      // 入场交给逐帧插值(从下方滑入+淡入), 不再用 CSS 动画 —— CSS 动画的 transform/opacity 会
-      // 覆盖内联样式(fill-mode: both), 正是"跳"和"看不见消散"的根因(2026-10-14 两次踩坑)
+      // Pintu masuk diserahkan ke interpolasi bingkai demi bingkai (menggeser dari bawah + memudar ke dalam), dan animasi CSS tidak lagi digunakan - transformasi/opasitas animasi CSS akan
+      // Mengganti gaya sebaris (mode pengisian: keduanya) adalah penyebab utama "melompat" dan "pembuangan tak terlihat" (14-10-2026, diinjak dua kali)
       fxRows.set(it.ts, {el, born: now, kind: it.kind, hit: false, idx: 0, y: null, o: null, s: null});
       box.appendChild(el);
     }
   }
-  // ② 命中: 最近一次 fire 是新出现的 → 高亮放大 + 礼花(2.6s 后也让它消散, 别一直显眼)
+  // ② Pukul: Api terbaru adalah api baru → sorot dan perbesar + kembang api (biarkan menghilang setelah 2,6 detik, jangan terlalu mencolok)
   const lastTs = last.ts || 0;
   if (lastTs > cmdFxLastHit){
     cmdFxLastHit = lastTs;
@@ -1337,12 +1337,12 @@ function cmdFxRender(feed){
     if (r){ r.hit = true; r.hitUntil = now + 2.6; r.born = now; r.s = 0.80;
             r.el.className = "row hit"; cmdFxType(r.el, r.el.textContent); cmdFxBurst(r.el); }
   }
-  // ③ 掉出窗口的行: 交给逐帧循环消散(不硬删, 否则会"啪"地消失)
+  // ③ Garis yang keluar dari jendela: Hilang dalam siklus bingkai demi bingkai (jangan dihapus terlalu keras, jika tidak maka akan hilang dengan bunyi "pop")
   for (const [ts, r] of [...fxRows]){
     if (live.has(ts)) continue;
     r.gone = true;
   }
-  // ④ 防御: 万一有泄漏, 只保留最近 12 行(正常只会有 7 行左右)
+  // ④ Pertahanan: Jika terjadi kebocoran, pertahankan hanya 12 baris terakhir (biasanya hanya ada sekitar 7 baris)
   if (fxRows.size > 12){
     const ks = [...fxRows.keys()].sort((a, b) => a - b);
     for (const ts of ks.slice(0, fxRows.size - 12)){
@@ -1352,37 +1352,37 @@ function cmdFxRender(feed){
   }
 }
 
-/* ── 逐帧动效循环(2026-10-14 改): 位置/缩放/透明度全部用 lerp 逼近目标 → 60fps 丝滑上浮。
-   根因: 原来用 150ms 定时器 + flex 瞬时重排, 看着是"跳"不是"滑"。 ── */
+/* ── Lingkaran animasi bingkai demi bingkai (dimodifikasi pada 14-10-2026): Posisi/zoom/transparansi semuanya didekati dengan lerp → 60fps mengambang sehalus sutra.
+ Akar penyebab: Saya awalnya menggunakan pengatur waktu 150ms + flex untuk penataan ulang seketika, tapi sepertinya "melompat" bukannya "meluncur". ── */
 function fxFrame(){
-  // 生产环境优化: 页面切到后台/最小化时不烧 CPU(rAF 本身会被节流, 这里再兜一层)
+  // Pengoptimalan lingkungan produksi: Jangan membakar CPU saat halaman dialihkan ke latar belakang/diminimalkan (rAF sendiri akan dibatasi, ini lapisan lainnya)
   if (document.hidden){ requestAnimationFrame(fxFrame); return; }
   const box = $("cmdFx");
   if (box && fxRows.size){
     const H = box.clientHeight || 172;
     const now = Date.now() / 1000;
-    const list = [...fxRows.entries()].sort((a, b) => a[0] - b[0]);   // 旧 → 新
+    const list = [...fxRows.entries()].sort((a, b) => a[0] - b[0]);   // lama → baru
     const n = list.length;
-    let cursor = H;                                                   // 从底部往上排(最新在底)
-    for (let i = n - 1; i >= 0; i--){                                 // 新 → 旧
+    let cursor = H;                                                   // Susun dari bawah ke atas (terbaru di bawah)
+    for (let i = n - 1; i >= 0; i--){                                 // baru → lama
       const [ts, r] = list[i];
-      const idx = n - 1 - i;                                          // 0 = 最新
+      const idx = n - 1 - i;                                          // 0 = terbaru
       const h = r.el.offsetHeight || 21;
       const targetY = cursor - h;
       let targetO, targetS = 1, extraUp = 0;
-      if (r.hit){                                                     // 命中牌: 高亮 2.6s → 消散
+      if (r.hit){                                                     // Kartu hit: Sorot 2,6 detik → Hilangkan
         if (now >= (r.hitUntil || 0)){
-          // 消散时长 5.8s(2026-10-14 用户反馈"命中牌比普通指令消失得快"→ 统一为总寿命 ≈8.4s:
-          // 普通最新条 = 2.2s 清晰 + 6.2s 消散; 命中牌 = 2.6s 高亮 + 5.8s 消散)
+          // Waktu disipasi 5,8 detik (14-10-2026 Masukan pengguna "Kartu hit menghilang lebih cepat dari perintah biasa" → Disatukan dengan total masa pakai ≈8,4 detik:
+          // Bilah terakhir normal = 2,2 detik untuk diselesaikan + 6,2 detik untuk menghilang; kartu hit = 2,6 detik untuk menyorot + 5,8 detik untuk menghilang)
           const hp = Math.min(1, (now - r.hitUntil) / 5.8);
           r.fading = true;
           targetO = Math.max(0, 1 - hp); extraUp = -hp * 14; targetS = 1.06 - hp * 0.10;
           if (Math.random() < 0.10 + hp * 0.75) cmdFxDust(r.el);
           if (hp >= 1){ r.el.remove(); fxRows.delete(ts); cursor = targetY - FX_GAP; continue; }
         } else { targetO = 1; targetS = 1.06; }
-      } else {                                                        // 普通 / 历史行
+      } else {                                                        // Garis Umum/Sejarah
         const age = now - r.born;
-        const life = r.gone ? 0.6 : Math.max(1.8, 6.2 - idx * 0.9);   // 越靠上寿命越短
+        const life = r.gone ? 0.6 : Math.max(1.8, 6.2 - idx * 0.9);   // Semakin tinggi Anda pergi, semakin pendek umur Anda.
         const hold = idx === 0 ? 2.2 : (idx === 1 ? 0.8 : 0);
         const p = Math.min(1, Math.max(0, (age - hold) / life));
         const base = idx === 0 ? 1 : (idx === 1 ? 0.78 : (idx === 2 ? 0.6 : 0.44));
@@ -1390,15 +1390,15 @@ function fxFrame(){
         if (p > 0 && Math.random() < 0.10 + p * 0.75 + idx * 0.05) cmdFxDust(r.el);
         if (p >= 1){ r.el.remove(); fxRows.delete(ts); cursor = targetY - FX_GAP; continue; }
       }
-      const k = 0.18;                                                 // 收敛系数(≈0.3s 落定)
-      r.y = (r.y == null) ? targetY + 20 : r.y + (targetY + extraUp - r.y) * k;   // 新行自下方滑入
+      const k = 0.18;                                                 // Koefisien konvergensi (≈0,3s untuk diselesaikan)
+      r.y = (r.y == null) ? targetY + 20 : r.y + (targetY + extraUp - r.y) * k;   // Garis baru meluncur dari bawah
       r.o = (r.o == null) ? 0 : r.o + (targetO - r.o) * k;
       r.s = (r.s == null) ? 0.86 : r.s + (targetS - r.s) * k;
       r.el.style.transform = "translateY(" + r.y.toFixed(1) + "px) scale(" + r.s.toFixed(3) + ")";
       r.el.style.opacity = r.o.toFixed(3);
-      // ⚠️ 绝不能在这里按"当前透明度 ≤ 0.02 就删" —— 新行初始透明度就是 0, 第一帧就被自己删掉,
-      //    表现为"只有命中牌能留下, 待确认/被拒绝/历史行全都不见了"(2026-10-14 踩坑)。
-      //    删除只由上面的 p>=1 / hp>=1(消散走完)以及 cmdFxClear 负责。
+      // ⚠️ Anda tidak boleh mengklik "Hapus jika transparansi saat ini ≤ 0,02" di sini - transparansi awal baris baru adalah 0, dan frame pertama akan terhapus dengan sendirinya.
+      //    Pertunjukannya adalah "Hanya kartu hit yang tersisa, konfirmasi/penolakan/garis riwayat yang tertunda semuanya hilang" (14-10-2026 Diinjak).
+      //    Penghapusan hanya bertanggung jawab untuk p>=1 / hp>=1 di atas (menghilang) dan cmdFxClear.
       cursor = targetY - FX_GAP;
     }
   }
@@ -1406,15 +1406,15 @@ function fxFrame(){
 }
 requestAnimationFrame(fxFrame);
 
-/* 命中瞬间的"全屏极短泛光"已按用户要求撤掉(2026-10-14); 改为命中牌内的逐字浮现 */
+/* "Layar penuh mekar sangat pendek" pada saat dipukul telah dihapus sesuai dengan kebutuhan pengguna (14-10-2026); diubah menjadi tampilan kata demi kata di kartu hit */
 
-/* 消散逻辑已并入上面的逐帧循环 fxFrame()（150ms 定时器版已废弃删除, 避免两套逻辑打架） */
+/* Logika disipasi telah dimasukkan ke dalam loop frame-by-frame di atas fxFrame() (versi pengatur waktu 150 ms telah ditinggalkan dan dihapus untuk menghindari konflik antara dua rangkaian logika) */
 
-/* 一颗"消散粒子": 从行内随机位置向斜上方飘散(带一点随机大小/亮度, 才像"化开") */
+/* Sebuah "partikel pendispersi": melayang secara diagonal ke atas dari posisi acak dalam baris (dengan sedikit ukuran/kecerahan acak, terlihat seperti "larut") */
 function cmdFxDust(el){
   const s = document.createElement("i");
   s.className = "dust";
-  // 三色 + 少量暗红余烬(6 颗里约 1 颗, 用亮红辉光保证看得见)
+  // Tiga warna + sedikit bara merah tua (sekitar 1 dari 6, gunakan cahaya merah terang untuk memastikan visibilitas)
   const ember = Math.random() < 1 / 6;
   const c = ember ? "#970804" : ["#ffd98a", "#fffaf0", "#ffc9dd"][Math.floor(Math.random() * 3)];
   s.style.color = c; s.style.background = c;
@@ -1431,18 +1431,18 @@ function cmdFxDust(el){
 
 function cmdFxClear(){
   const b = $("cmdFx"); if (b) b.replaceChildren();
-  try { fxRows.clear(); } catch(e) { /* fxRows 尚未初始化(启动早期) → 忽略 */ }
+  try { fxRows.clear(); } catch(e) { /* fxRows belum diinisialisasi (startup awal) → diabaikan */ }
   cmdFxLastHit = 0; cmdFxEnterTs = 0;
 }
 
-/* ── 特效演示(?fxdemo=1, 2026-10-14): 未开播/收工后想看效果时用 ──
-   纯前端假数据, 走**同一条渲染路径**(cmdFxRender) → 看到的动画与直播时完全一致;
-   不需要连线、不需要 Vidu、不需要 TTS/OmniVoice。循环播放一整套指令流水样式。
-   用法: http://127.0.0.1:8795/stage?fxdemo=1 */
+/* ── Demonstrasi efek khusus (?fxdemo=1, 14-10-2026): Digunakan ketika Anda ingin melihat efeknya sebelum siaran/setelah menyelesaikan pekerjaan ──
+ Data palsu front-end murni, menggunakan jalur rendering yang sama (cmdFxRender) → animasi yang Anda lihat persis sama seperti saat siaran langsung;
+ Tidak perlu kabel, tidak perlu Vidu, tidak perlu TTS/OmniVoice. Mainkan serangkaian pola alur instruksi lengkap dalam satu lingkaran.
+ Penggunaan: http://127.0.0.1:8795/stage?fxdemo=1 */
 (function fxDemo(){
   if (!/fxdemo/.test(location.search)) return;
   fxDemoOn = true;
-  // 演示模式图例(只在 ?fxdemo=1 出现; 直播画面不会有) —— 回答"灰色是什么"这类问题
+  // Legenda mode demo (hanya muncul di ?fxdemo=1; tidak tersedia di siaran langsung) - menjawab pertanyaan seperti "Apa itu abu-abu?"
   try {
     const lg = document.createElement("div");
     lg.id = "fxLegend";
@@ -1456,30 +1456,30 @@ function cmdFxClear(){
     if (wrap) wrap.appendChild(lg);
   } catch(e){}
   const SEQ = [
-    {kind:"blocked", text:"吃哈密瓜",       name:"吃哈密瓜",       source:"t2"},
-    {kind:"suggest", text:"戴上红色凤冠",   name:"戴上红色凤冠",   source:"T2"},
-    {kind:"fire",    text:"捧脸杀",         name:"捧脸杀",         source:"t2"},
-    {kind:"blocked", text:"转一圈",         name:"转一圈",         source:"t2"},
-    {kind:"fire",    text:"对镜头比心",     name:"对镜头比心",     source:"t2"},
-    {kind:"deny",    text:"换衣服",         name:"",               source:"t2"},
-    {kind:"fire",    text:"凑近眨眼比耶",   name:"凑近眨眼比耶",   source:"t0"},
-    {kind:"fire",    text:"戳脸颊卖萌",     name:"戳脸颊卖萌",     source:"manual"},
-    {kind:"blocked", text:"甩头发",         name:"甩头发",         source:"t2"},
-    {kind:"fire",    text:"对镜头画一颗心", name:"对镜头画一颗心", source:"t2"},
+    {kind:"blocked", text:"makan melon",       name:"makan melon",       source:"t2"},
+    {kind:"suggest", text:"Kenakan mahkota phoenix merah",   name:"Kenakan mahkota phoenix merah",   source:"T2"},
+    {kind:"fire",    text:"Bunuh dengan wajah di tangan",         name:"Bunuh dengan wajah di tangan",         source:"t2"},
+    {kind:"blocked", text:"berbalik",         name:"berbalik",         source:"t2"},
+    {kind:"fire",    text:"Hati-hati dengan lensanya",     name:"Hati-hati dengan lensanya",     source:"t2"},
+    {kind:"deny",    text:"berganti pakaian",         name:"",               source:"t2"},
+    {kind:"fire",    text:"Mendekatlah dan mengedipkan mata.",   name:"Mendekatlah dan mengedipkan mata.",   source:"t0"},
+    {kind:"fire",    text:"Poke pipinya agar terlihat lucu",     name:"Poke pipinya agar terlihat lucu",     source:"manual"},
+    {kind:"blocked", text:"mengibaskan rambut",         name:"mengibaskan rambut",         source:"t2"},
+    {kind:"fire",    text:"Gambarlah hati ke kamera", name:"Gambarlah hati ke kamera", source:"t2"},
   ];
   const recent = []; let ts = Date.now() / 1000, last = {}, i = 0;
   setInterval(()=>{
     const it = Object.assign({ts: (ts += 2.4)}, SEQ[i++ % SEQ.length]);
     recent.push(it);
     if (recent.length > 7) recent.shift();
-    if (it.kind === "fire") last = it;          // 只有真正执行(fire)才高亮+礼花
+    if (it.kind === "fire") last = it;          // Hanya ketika benar-benar dijalankan (api) barulah disorot + kembang api.
     cmdFxRender({recent, last});
   }, 2400);
   setTimeout(()=>toast("🎬 Demo efek(?fxdemo=1): setiap 2.4  detik sekali, yang kena membesar + konfeti kecil"), 700);
 })();
 
-/* ───────── 轮询状态/字幕 ───────── */
-/* 📊 本场统计(2026-11-01): token / Vidu积分 / 钻石 / 记忆轮数 · 顶栏可开关 */
+/* ───────── Status/subtitle polling ───────── */
+/* 📊 Statistik game ini (01-11-2026): token / poin Vidu / berlian / jumlah putaran memori · Bilah atas dapat dibuka dan ditutup */
 let STATS_ON = (localStorage.getItem("s2s.stage.stats") !== "0");
 
 function statsApply(){
@@ -1496,10 +1496,10 @@ function fmtNum(n){
   return String(Math.round(n));
 }
 
-/* 数字补间: 从当前显示值平滑过渡到目标值(easeOutCubic), 变化时加一次呼吸放大 */
+/* Digital tweening: Transisi mulus dari nilai yang ditampilkan saat ini ke nilai target (easeOutCubic), menambahkan nafas amplifikasi saat mengubah */
 const ST_ANIM = { tokens: 0, credits: 0, gifts: 0, diamonds: 0, memLeft: 0 };
 
-/* 千分位: 1234567 → 1,234,567 (2026-11-01 用户要求传统阅读习惯) */
+/* Seperseribu: 1234567 → 1,234,567 (01-11-2026 Pengguna memerlukan kebiasaan membaca tradisional) */
 function stFmt(n){
   const v = Math.round(Number(n) || 0);
   return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -1508,7 +1508,7 @@ function stFmt(n){
 function stBump(el){
   if (!el) return;
   el.classList.remove("stbump");
-  void el.offsetWidth;              // 强制重排, 让动画重播
+  void el.offsetWidth;              // Paksa reflow dan biarkan animasi diputar ulang
   el.classList.add("stbump");
   clearTimeout(el._stbT);
   el._stbT = setTimeout(()=>el.classList.remove("stbump"), 700);
@@ -1521,7 +1521,7 @@ function stSetNum(id, key, target, suffix){
   ST_ANIM[key] = to;
   if (from === to){ el.textContent = stFmt(to) + (suffix || ""); return; }
   const t0 = (typeof performance !== "undefined" ? performance.now() : Date.now());
-  const dur = Math.min(620, 240 + Math.abs(to - from) * 1.2);   // 变化越大越慢一点
+  const dur = Math.min(620, 240 + Math.abs(to - from) * 1.2);   // Semakin besar perubahannya, semakin lambat pula perubahannya
   const tick = (now)=>{
     const t = now || (typeof performance !== "undefined" ? performance.now() : Date.now());
     const p = Math.min(1, (t - t0) / dur);
@@ -1540,7 +1540,7 @@ function renderStats(st){
   const mem = s.memory || {};
   const cr = (s.credits) || {};
   const el = (id) => $(id);
-  // 2026-11-01 版式三块 + 数字补间动效(用户要求"变化时丝滑")
+  // 01-11-2026 Tata letak tiga blok + efek tweening digital (permintaan pengguna "sehalus sutra saat diubah")
   const plain = (n) => String(Math.max(0, Math.round(Number(n) || 0)));
   if (el("stTokens")) stSetNum("stTokens", "tokens", tk.total, "");
   if (el("stCredits")) stSetNum("stCredits", "credits", cr.spent, "");
@@ -1556,9 +1556,9 @@ function renderStats(st){
 
 }
 
-/* 📊 统计面板可拖动(2026-11-01 用户要求): 拖动记位置, 双击复位 */
+/* 📊 Panel statistik dapat diseret (permintaan pengguna 01-11-2026): seret untuk mencatat posisi, klik dua kali untuk mengatur ulang */
 const STATS_POS_KEY = "s2s.stage.statsPos";
-const STATS_DEFAULT = { left: 22, top: null };   // top=null 表示用 CSS 里的默认位置
+const STATS_DEFAULT = { left: 22, top: null };   // top=null berarti menggunakan posisi default di CSS
 
 function statsApplyPos(){
   const el = $("statsBar"); if (!el) return;
@@ -1568,7 +1568,7 @@ function statsApplyPos(){
     el.style.left = Math.max(0, p.left) + "px";
     el.style.top = Math.max(0, p.top) + "px";
   }else{
-    el.style.left = ""; el.style.top = "";      // 回到 CSS 默认
+    el.style.left = ""; el.style.top = "";      // Kembali ke default CSS
   }
 }
 
@@ -1659,14 +1659,14 @@ async function poll(){
     pill.className = "pill " + (st.active ? "live" : (st.error ? "err" : ""));
     pill.textContent = st.active ? (st.mode === "managed" ? "Live · HostingRTC" : "Live · SendiriRTC")
                      : (st.phase === "creating" ? "Membuat sesi…" : (st.error ? "Error" : "Belum terhubung"));
-    if (st.record && st.record.enabled && st.active) pill.textContent += " · ⏺";   // 本场在录
+    if (st.record && st.record.enabled && st.active) pill.textContent += " · ⏺";   // Adegan ini sedang direkam
     $("speakPill").style.display = st.speaking ? "" : "none";
-    // ⏺ 录播进度(2026-10-23): 封盘→下载→完成 各提示一次(由桥端 _fetch_recording 驱动)
+    // ⏺ Kemajuan perekaman (23-10-2026): Tutup → Unduh → Selesai, setiap perintah satu kali (didorong oleh jembatan _fetch_recording)
     if (st.record){
       const rs = st.record.state || "";
-      // ⚠ 不能用 st.record.enabled 覆盖开关状态 —— 那是"本场会话"是否在录(建会话时定格),
-      //   和 config 里的开关(下一场生效)不是一回事, 之前这里会把用户刚点开的按钮又刷回"关"。
-      //   本场是否在录只体现在顶栏 pill 的 " · ⏺" 上。
+      // ⚠ Anda tidak dapat menggunakan st.record.enabled untuk mengganti status peralihan - yaitu apakah "sesi ini" sedang direkam (dibekukan saat membuat sesi),
+      //   Ini tidak sama dengan peralihan di konfigurasi (akan berlaku di lain waktu). Sebelumnya, tombol yang baru saja diklik pengguna akan diatur ulang menjadi "mati".
+      //   Apakah adegan ini direkam atau tidak hanya tercermin dalam pil " · ⏺" di kolom atas.
       if (rs !== recState){
         recState = rs;
         if (rs === "downloading") toast("⏺ Rekaman selesai ditutup, mulai mengunduh…");
@@ -1676,14 +1676,14 @@ async function poll(){
       }
     }
     if (st.speaking_text) $("speakPill").textContent = "Dia bilang: " + st.speaking_text.slice(0, 18) + "…";
-    // 点播高亮镜像: speaking_text = "[文件] xxx"
-    const np = (st.speaking && st.speaking_text || "").startsWith("[文件] ") ? st.speaking_text.slice(5) : null;
+    // Gambar sorotan putar audio: speaking_text = "[File] xxx"
+    const np = (st.speaking && st.speaking_text || "").startsWith("[Berkas] ") ? st.speaking_text.slice(5) : null;
     if (np !== songPlaying){ songPlaying = np; if ($("songs").classList.contains("open")) renderSongs(); }
-    capSuppress(!!np);                                  // 放歌 → 画面字幕层让位歌词面板; 歌停/停止演唱 → 贴回来
-    capLyricSet = new Set(st.caption_lines || []);       // 歌词行永不上画面(安全网)
+    capSuppress(!!np);                                  // Putar lagu → Lapisan subtitle di layar memberi jalan ke panel lirik; lagu berhenti/berhenti dinyanyikan → Posting kembali
+    capLyricSet = new Set(st.caption_lines || []);       // Baris lirik tidak pernah muncul di layar (jaring pengaman)
     const bsStop = $("btnStopSong");
-    if (bsStop) bsStop.classList.toggle("on", !!np);   // 演唱中 → 红色高亮提示可停
-    // 歌词面板(音乐软件式滚动): 历史行上滚缩小渐隐, 当前行高亮
+    if (bsStop) bsStop.classList.toggle("on", !!np);   // Bernyanyi → Sorotan merah meminta Anda berhenti
+    // Panel lirik (pengguliran gaya perangkat lunak musik): menggulir ke atas baris riwayat menyusut dan memudar, dan baris saat ini disorot
     const lbox = $("lyricBox");
     const lns = st.caption_lines, cidx = st.caption_idx;
     if (st.speaking && lns && lns.length && cidx != null){
@@ -1696,22 +1696,22 @@ async function poll(){
       }
       lbox.style.display = "";
       const inner = lbox.firstChild;
-      inner.style.transform = `translateY(${128 - cidx * 44}px)`;   // 当前行居中(行高44, 面板308)
+      inner.style.transform = `translateY(${128 - cidx * 44}px)`;   // Baris saat ini berada di tengah (tinggi baris 44, panel 308)
       [...inner.children].forEach((el, k) => el.classList.toggle("on", k === cidx));
     } else { lbox.style.display = "none"; lbox.dataset.sig = ""; }
-    if (!st.active) capClear();        // 未连线/已挂断 → 清掉画面内残留字幕(否则会盖在遮罩上)
-    if (st.dm_feed && !fxDemoOn) cmdFxRender(st.dm_feed);   // 动作指令特效(中间偏右): 滚动 + 命中高亮 + 小礼花
-    // 只在"连线 → 断开"这一刻清一次(2026-10-14 改): 原来每次轮询 !active 就清,
-    // 导致未连线时看不到效果(?fxdemo=1 演示模式与收工后回看都会被秒清)。
+    if (!st.active) capClear();        // Tidak tersambung/menutup telepon → Hapus sisa subtitle di layar (jika tidak maka akan tertutupi topeng)
+    if (st.dm_feed && !fxDemoOn) cmdFxRender(st.dm_feed);   // Efek khusus perintah tindakan (kanan tengah): gulir + tekan sorotan + kembang api kecil
+    // Ini hanya dihapus sekali pada saat "Hubungkan → Putuskan" (dimodifikasi pada 14-10-2026): Ternyata dihapus setiap kali !active disurvei.
+    // Akibatnya, efeknya tidak dapat dilihat saat tidak terhubung (?fxdemo=1 mode demo dan tinjauan setelah pekerjaan akan diselesaikan dalam hitungan detik).
     if (fxWasActive && !st.active && !fxDemoOn) cmdFxClear();
     fxWasActive = !!st.active;
     const vp = $("voicePill");
     vp.style.display = "";
     vp.textContent = "🎙 " + (st.voice || "?");
-    if (st.transcripts_total != null && st.transcripts_total < state.since) state.since = 0;   // 桥重启过(tr_total 归零) → 游标重置, 否则新字幕全被旧游标挡掉(2026-10-13)
+    if (st.transcripts_total != null && st.transcripts_total < state.since) state.since = 0;   // Bridge telah dimulai ulang (tr_total disetel ulang ke nol) → kursor disetel ulang, jika tidak, semua subtitle baru akan diblokir oleh kursor lama (13-10-2026)
     if (st.new_transcripts) for (const t of st.new_transcripts){ state.since = Math.max(state.since, t.i); trAdd(t.role, t.text, t.role + ":" + t.i); }
     if (!st.active && state.liveId){
-      // 会话结束
+      // sesi berakhir
       const end = st.ended || {};
       trAdd("sys", "Sesi berakhir(" + (end.reason||st.phase) + ")" +
         (end.billed_seconds != null ? ` · tagihan ${end.billed_seconds}s` : "") +
@@ -1721,7 +1721,7 @@ async function poll(){
     if (st.error && st.phase === "idle" && !state.liveId){
       pill.className = "pill err"; pill.textContent = "Error";
     }
-  }catch(e){ /* 网络抖动忽略, 下一轮再试 */ }
+  }catch(e){ /* Abaikan jitter jaringan dan coba lagi di putaran berikutnya */ }
 }
 
 function resetUi(){
@@ -1735,7 +1735,7 @@ function resetUi(){
   leaveRtc();
 }
 
-/* ───────── 发送 / 打断 / 点播 ───────── */
+/* ───────── Kirim / Interupsi / putar audio ───────── */
 async function sendChatText(t){
   if (!t) return false;
   if (!state.liveId){ toast("hubungkan dulu baru ngobrol", true); return false; }
@@ -1747,21 +1747,21 @@ async function sendCmdText(t, silent){
   if (!state.liveId){ toast("hubungkan dulu baru chat", true); return false; }
   try{
     const r = await api("/api/cmd", {method:"POST", body:JSON.stringify({text:t, silent:!!silent})});
-    /* 2026-10-16: 动作指令最小间隔(song_action_gap_s 唱歌中 / action_gap_s 其余)。
-       间隔内的点击会被"最新优先"合并 → 返回 "sent"(真发出) / "deferred"(被合并到最新一条)。
-       2026-10-17: silent=true(随机表演) → 桥侧不写字幕流/不亮特效/不计 Top10。 */
+    /* 16-10-2026: Interval minimum instruksi tindakan (song_action_gap_s bernyanyi / action_gap_s istirahat).
+ Klik dalam interval tersebut akan digabungkan "terbaru dulu" → menghasilkan "terkirim" (benar) / "ditangguhkan" (digabung ke yang terbaru).
+ 17-10-2026: silent=true (pertunjukan acak) → Tidak ada streaming subtitle yang tertulis di sisi jembatan/tidak ada efek khusus/tidak termasuk dalam Top10. */
     return (r && r.deferred) ? "deferred" : "sent";
   }
   catch(e){ toast("Gagal kirim perintah: " + (e.message||e), true); return false; }
 }
-/* 让某条动作的 chip 闪一下: sent=金色(真发出) / merged=琥珀(被合并, 没真发)。
-   随机表演和手动点击共用 → 面板上"哪条在动"始终看得见。 */
-/* 2026-10-29 点击状态: 按下去立刻"发送中", 发出后"等它演"(金色+呼吸小点, 约 4 秒) */
-const CMD_BUSY_MS = 4000;      // Vidu 侧一条动作大致演多久(纯前端提示, 不影响发送)
+/* Biarkan chip tindakan tertentu berkedip: terkirim=emas (benar-benar terkirim) / digabungkan=amber (digabung, tidak benar-benar terkirim).
+ Dibagi antara kinerja acak dan klik manual → "Bilah mana yang bergerak" selalu terlihat di panel. */
+/* 29-10-2026 Klik status: "Mengirim" segera setelah menekannya, "Menunggu diputar" setelah mengirim (emas + nafas kecil, sekitar 4 detik) */
+const CMD_BUSY_MS = 4000;      // Kira-kira berapa lama waktu yang dibutuhkan Vidu untuk melakukan suatu tindakan (prompt front-end murni, tidak memengaruhi pengiriman)
 function markChipBusy(b){
   if (!b) return;
   b.classList.remove("busy", "merged");
-  void b.offsetWidth;                       // 强制重排, 让动画重播
+  void b.offsetWidth;                       // Paksa reflow dan biarkan animasi diputar ulang
   b.classList.add("busy");
   clearTimeout(b._busyT);
   b._busyT = setTimeout(()=>b.classList.remove("busy"), CMD_BUSY_MS);
@@ -1783,9 +1783,9 @@ async function sendChat(){
 $("btnSend").addEventListener("click", sendChat);
 $("txt").addEventListener("keydown", e=>{ if (e.key === "Enter") sendChat(); });
 
-/* ───────── 直发输入框(2026-10-11): 右下角, 与快捷指令同通道 ─────────
-   POST /api/cmd → engine.cmd() → type9 直发 Vidu, 不经 LLM/TTS/队列,
-   她默默做动作。未连线时提示; 成功轻提示(动作本身是静默的, 需要确认感)。 */
+/* ───────── Kotak input langsung (2026-10-11): Pojok kanan bawah, saluran yang sama dengan perintah pintasan ─────────
+ POST /api/cmd → engine.cmd() → type9 langsung ke Vidu, tanpa melalui LLM/TTS/queue,
+ Dia bergerak tanpa suara. Prompt saat tidak terhubung; prompt ringan ketika berhasil (tindakan itu sendiri tidak bersuara dan memerlukan rasa konfirmasi). */
 async function sendCmd(){
   const t = $("txtCmd").value.trim();
   if (!t) return;
@@ -1798,71 +1798,65 @@ async function sendCmd(){
 $("btnCmdSend").addEventListener("click", sendCmd);
 $("txtCmd").addEventListener("keydown", e=>{ if (e.key === "Enter") sendCmd(); });
 
-/* ───────── 快捷指令面板(2026-10-11): 点击=type9 直发 Vidu, 她默默做动作 ─────────
-   走 /api/cmd → engine.cmd() → sig.send_input_text(type9), 不经 LLM/TTS/队列
-   (用户 2026-10-11 拍板: 指令不让 LLM 知道; 动作匹配在 Vidu 侧)。
-   动作命中依赖连线时的动作库(config action.enabled=true + library_id)。
-   2026-10-12 重构(用户拍板): 8 组→4 组(吃喝/拿出/动作外表/拟人化), 语义去重
-   (对镜头比心/眨单眼/举杯奶茶/毛笔画爱心飞吻 移除), chip 支持短标签≠发送文本
-   [label,cmd](发送文本=库内动作原名, 保证精确命中), 新增「照镜子补口红」组合动作,
-   库内已有但没上过面板的(喷嚏/惊讶捂嘴/掩面害羞/说悄悄话/雨伞)补进分类。
-   2026-10-12 定位纠偏(用户点醒): 动作库=待机动作库(连线后 Vidu 让人物自然做小动作),
-   不是指令容器 → 自建库只留拟人化动作(含新增 13 个), 吃喝/拿出/外表等表演类
-   一律不入库, 命令通道直发(喝奶茶映射解除, 直接发"喝奶茶")。 */
+/* ───────── Panel Perintah Pintasan (2026-10-11): Klik =type9 untuk mengirim Vidu langsung, dia bergerak tanpa suara ─────────
+ Buka /api/cmd → engine.cmd() → sig.send_input_text(type9), tanpa melalui LLM/TTS/queue
+ (Pengguna 11-10-2026 diselesaikan: Perintah tidak diketahui LLM; tindakan dicocokkan di sisi Vidu).
+ Aksi yang berhasil bergantung pada pustaka tindakan saat terhubung (config action.enabled=true + library_id).
+ 12-10-2026 Refactoring (keputusan pengguna): 8 grup → 4 grup (makan dan minum/mengambil/penampilan tindakan/personifikasi), deduplikasi semantik
+ (Periksa kamera/mengedipkan satu mata/mengangkat segelas teh susu/menggambar hati dan meniup ciuman dengan kuas, dilepas), chip mendukung tag pendek≠kirim teks
+ [label,cmd] (kirim teks = nama asli tindakan di perpustakaan, untuk memastikan hasil yang akurat), tambahkan tindakan kombinasi "lihat ke cermin dan aplikasikan lipstik",
+ Kategori yang sudah ada di perpustakaan tetapi belum ada di panel (bersin/menutup mulut karena terkejut/menutup wajah karena malu/berbisik/payung) telah ditambahkan ke dalam klasifikasi.
+ 12-10-2026 Koreksi posisi (pengguna mengklik untuk membangunkan): Pustaka tindakan = pustaka tindakan siaga (Vidu memungkinkan karakter membuat gerakan kecil secara alami setelah terhubung),
+ Bukan wadah perintah → Perpustakaan yang dibuat sendiri hanya berisi tindakan antropomorfik (termasuk 13 tindakan baru), makan, minum/mengambil/penampilan, dan kategori pertunjukan lainnya
+ Itu tidak akan disimpan dalam database, dan saluran perintah akan dikirim langsung (peta minum teh susu dilepaskan, dan "minum teh susu" akan dikirim langsung). */
 const CMD_GROUPS = [
-  // 2026-10-18 按全量统计（24 场 / 34.6 万条弹幕）重排：高频组在前，「拿出X」道具类整体挪到最后
-  ["🍉 吃喝", ["吃西瓜","吃榴莲","吃棒棒糖","吃雪糕","吃苹果","吃汉堡","吃薯条","吃饺子","吃小龙虾","喝可乐","嗑瓜子","吃泡面","吃葡萄","喝奶茶"]],
-  ["💇 动作外表", ["双马尾",["头发别到耳后","别头发"],"高马尾","扎丸子头","甩头发","戴上蝴蝶结发夹","编辫子","反戴棒球帽","绕头发","拿出墨镜戴上","涂口红"]],
-  ["🎭 拟人化动作", [
-    // ① 实测高频（2026-10-18 按真实触发次数排序：对镜头比心119 / 麦克风唱歌72 / 凑近眨眼比耶61 /
-    //    双马尾53 / 高马尾51 / 凑近看弹幕49 / 别头发48 / 轻轻地跳舞47 / 歪头笑46 / 求抱抱30）
-    ["比心","对镜头比心"],"拿出麦克风唱歌","凑近眨眼比耶","双马尾","高马尾","凑近看弹幕",
-    ["头发别到耳后","别头发"],"轻轻地跳舞","歪头笑","张开双臂求抱抱",
-    // ①b 原本点名、数据中等的（保留在手边）
-    "俏皮敬礼","冲镜头挥手","假哭擦泪","咬指甲紧张","捧脸杀","甩头发",
-    // ② 新增批次(2026-10-16 三条 + 10-15 三条 + 10-14 十九条; 见 tools/actions-batch-拟人化*.json)
-    "撒娇八连","拿出琵琶","戴上红色凤冠",
-    "凑近比耶害羞","穿东北花棉袄","挤眉弄眼做鬼脸",
-    "戳脸颊卖萌","对手指害羞","摸耳垂害羞","对镜头竖大拇指","双手合十道谢","手背擦汗松口气",
-    "抚摸肩颈","双手投降卖萌","对镜头画一颗心","戳屏幕逗观众","认真整理衣领","拍额头恍然大悟",
-    "手指点下巴思考","食指竖唇边安静","摊手耸肩无奈","向后靠椅背放松","数手指比数字",
-    // ③ 其余(用户未点名; 2026-10-16 按用户要求去掉"轻轻点头/掩面害羞"；
-    //    同日按用户实测反馈删"对镜头勾手邀请/抱臂打冷颤/捂嘴小哈欠/鼓腮嘟嘴/学猫伸爪"，
-    //    "抱臂打冷颤"→重建为"抚摸肩颈"，"假装生气"描述改为双手叉腰+凑近镜头+手指点镜头
-    //    ⚠ 2026-10-18: "轻轻地跳舞"/"张开双臂求抱抱" 已提到 ①，此处去重)
-    // 🚫 2026-10-20 用户要求: "站起来"已从面板移除(黑名单见 tools/dm-filter.json block_commands)
-    "转一圈","小伸懒腰","加油打气","拍手叫好",
-    "点关注","举牌应援","打个响指","飞吻",["靠近镜头wink","眨单眼"],"捂嘴偷笑",
-    // "吐舌头卖萌"保留在手边: 观众弹幕触发的会被黑名单(auto_only_words)拦, 自己手点/打字照常执行
-    "吐舌头卖萌",
-    "假装生气","比枪发射爱心","凑近亲镜头","拉钩钩","托腮发呆","困意揉眼",
-    // 🆕 2026-10-20 用户给的英文动作 id 批(逐个手动测试中): [显示名(精简中文), 下发命令(原样英文)]
-    ["鬼脸","akanbe"],["手框","finger frame"],["恶魔角","horns pose"],["圈圆","o arms"],
-    ["飞机手","airplane arms"],["握拳","hands clasped in delight"],["大小姐","ojou-sama pose"],
-    ["叉腰","hand on hip"],["双叉腰","hands on hips"],["别发","tucking hair"],
-    ["挡光","hand near forehead"],["摊手","palms up"],["叠手","hands folded in lap"],
-    ["抚心","hand over heart"],["捧脸","cupping own cheek"],["托腮","hand supporting chin"],
-    ["低头","looking down"],["前倾","leaning forward"],["秀肌","flexing"],
+  ["🍉 Makan dan minum", [
+    "Makan semangka", "Minum kola", "Makan es krim", "Makan lolipop", "Makan burger",
+    "Minum teh susu", "Angkat segelas boba", "Ambil secangkir kopi",
+    "Makan durian", "Makan anggur", "Makan apel", "Makan kentang goreng", "Makan pangsit", "Makan mie instan"
   ]],
-  // 🖐 手势（2026-10-30 用户要求单独成组）: 手部动作 + 结印，显示中文 / 下发原英文 id
-  ["🖐 手势", [
-    ["瓦肯礼","vulcanSalute"], ["加油握拳","ganbaru pose"], ["拱手礼","palmFistGreeting"], ["摇滚礼","rockOn"],
-    ["猫爪","paw pose"], ["爪子","claw pose"], ["九字印","kuji-in"], ["狐影手印","fox_shadow_puppet"],
-    ["打响指","finger_snap"], ["指尖相触","finger_touching"], ["挠头","scratching_head"], ["子鼠印","rat_seal"],
-    ["丑牛印","ox_seal"], ["寅虎印","tiger_seal"], ["卯兔印","hare_seal"], ["辰龙印","dragon_seal"],
-    ["巳蛇印","snake_seal"], ["午马印","horse_seal"], ["未羊印","ram_seal"], ["申猴印","monkey_seal"],
-    ["酉鸡印","bird_seal"], ["戌狗印","dog_seal"], ["亥猪印","boar_seal"], ["流动结印","weaving_hand_seals"],
-    ["高速结印","rapid_hand_seals"], ["单手结印","one_hand_seal"], ["封印术印","fuuinjutsu_seal"],
+  ["💇 Penampilan", [
+    "rambut kuncir dua", "rambut kuncir tinggi", "rambut sanggul", "rambut kepang",
+    "topi baseball terbalik", "jepit pita rambut", "kenakan kacamata hitam", "oleskan lipstik",
+    "Kenakan jaket bunga", "Kenakan mahkota merah", "Rapikan rambut ke telinga", "Cermin dan pakai lipstik"
   ]],
-  // 🎁 拿出：2026-10-20 用户拍板精简到 8 个高频道具（其余不再占面板，交给弹幕/T2 自动生成）
-  //    动作库里的 32 个道具动作仍然在，弹幕说“拿出乌龟”照样能被 T0/T2 触发，只是手点面板不再铺满
-  ["🎁 拿出（常用 8 个 · 其余交给模型自动生成）", ["拿出哆啦A梦","拿出奥特曼玩偶","拿出皮卡丘玩偶","拿出一束花","拿出小蛋糕","拿出手机自拍","拿出一只猫","拿出一只小狗"]],
+  ["🎭 Tindakan antropomorfik", [
+    "Hati ke kamera", "Keluarkan mikrofon dan nyanyi", "Dekat ke kamera dan cium", "Mendekat lihat komentar",
+    "Menari lembut", "Miringkan kepala dan senyum", "Tangan terbuka minta peluk", "Tiup ciuman",
+    "Ikuti", "Semangat", "Tangan di pinggul", "Angkat tangan menyerah", "Tutup mulut dan tertawa",
+    "Julurkan lidah manja", "Pura-pura marah", "Tangan menutup wajah", "Belai bahu dan leher",
+    "Janji kelingking", "Dagu di tangan melamun", "Mengantuk gosok mata", "Menghela napas lesu",
+    "Ketik jari di meja", "Putar mata", "Pura-pura menangis", "Gugup gigit kuku", "Tebak dengan jari",
+    "Bersin", "Tutup mulut kaget", "Berbisik", "Satukan tangan minta", "Main ponsel", "Lihat jam",
+    "Gosok pelipis", "Dengarkan", "Panggil dengan jari", "Hitung dengan jari", "Tutup wajah intip jari",
+    "Terima kasih", "Rapikan lengan baju", "Silang tangan sinis", "Menggigil", "Acungkan jempol",
+    "Berpaling dan mendengus", "Senyum gigit bibir", "Goyahkan jari bilang tidak", "Tiup poni",
+    "Kantong kosong", "Tutup mata nakal", "Lihat kiri kanan", "Tunjuk jari malu",
+    "Goyang dan bersenandung", "Lihat langit menghela napas", "Dagu dan berpikir", "Wajah sedih",
+    "Peluk bahu menggigil", "Hapus air mata", "Isak pelan", "Berpaling dan hapus air mata",
+    "Tunduk gigit bibir sedih", "Tunjuk kamera", "Dekat dan malu-malu", "Kedipkan mata dan cemberut",
+    "Keluarkan alat musik"
+  ]],
+  ["🖐 Gerakan", [
+    ["Salam Vulcan","vulcanSalute"], ["Pose ganbaru","ganbaru pose"], ["Salam kepalan","palmFistGreeting"],
+    ["Pose rock","rockOn"], ["Cakar kucing","paw pose"], ["Cakar","claw pose"], ["Segel sembilan","kuji-in"],
+    ["Boneka bayangan rubah","fox_shadow_puppet"], ["Jentikkan jari","finger_snap"], ["Ujung jari menyentuh","finger_touching"],
+    ["Gosok kepala","scratching_head"], ["Segel tikus","rat_seal"], ["Segel kerbau","ox_seal"], ["Segel harimau","tiger_seal"],
+    ["Segel kelinci","hare_seal"], ["Segel naga","dragon_seal"], ["Segel ular","snake_seal"], ["Segel kuda","horse_seal"],
+    ["Segel kambing","ram_seal"], ["Segel monyet","monkey_seal"], ["Segel ayam","bird_seal"], ["Segel anjing","dog_seal"],
+    ["Segel babi","boar_seal"], ["Segel anyaman","weaving_hand_seals"], ["Segel cepat","rapid_hand_seals"],
+    ["Segel satu tangan","one_hand_seal"], ["Segel teknik","fuuinjutsu_seal"]
+  ]],
+  ["🎁 Keluarkan", [
+    "Keluarkan kucing", "Keluarkan anak anjing", "Keluarkan kura-kura", "Keluarkan hamster",
+    "Keluarkan burung beo", "Keluarkan ikan mas", "Keluarkan seikat bunga", "Keluarkan alat musik"
+  ]],
 ];
-/* ───────── 🎲 拟人化「随机表演」(2026-10-16 用户点单) ─────────
-   点开后按固定间隔从「🎭 拟人化动作」组里挑一条直发 Vidu(走 /api/cmd, 与手点同通道),
-   **越靠前的被选中概率越高**: 强=1/排名 · 中=1/√排名 · 均等=等概率。
-   纯前端功能(桥零改动); **运行状态不持久化** —— 刷新页面即关闭(防意外自动点)。
-   注意: 桥侧有动作最小间隔(action_gap_s 4s / 唱歌中 6s), 间隔选得比它短会被合并。 */
+/* ───────── 🎲 "Kinerja Acak" antropomorfik (urutan pengguna 16-10-2026) ─────────
+ Setelah mengkliknya, pilih Vidu rambut lurus dari grup "🎭 Tindakan Antropomorfik" secara berkala (buka /api/cmd, saluran yang sama dengan klik tangan),
+ **Semakin tinggi peringkatnya, semakin tinggi kemungkinan terpilihnya**: Kuat = 1/peringkat · Sedang = 1/√peringkat · Sama = probabilitas yang sama.
+ Fungsi front-end murni (tidak ada perubahan pada jembatan); **Status berjalan tidak persisten** - status akan ditutup ketika halaman di-refresh (untuk mencegah klik otomatis yang tidak disengaja).
+ Catatan: Ada interval tindakan minimum di sisi jembatan (action_gap_s 4s / bernyanyi 6s), jika interval yang dipilih lebih pendek dari itu, maka akan digabungkan. */
 const RND = {
   on:false, every:10, bias:"strong", timer:null, tick:null, nextAt:0, pool:[], last:"",
   load(){ try{
@@ -1877,7 +1871,7 @@ const RND = {
   }catch(e){} },
   weight(rank){ return this.bias === "flat" ? 1 : (this.bias === "soft" ? 1/Math.sqrt(rank) : 1/rank); },
   biasName(){ return this.bias === "flat" ? "Merata" : (this.bias === "soft" ? "Preferensi sedang" : "Makin depan makin sering"); },
-  pick(){                     // 加权抽取(排名从 1 开始); 上一次那条直接剔出候选 → 绝不连着做同一条
+  pick(){                     // Ekstraksi tertimbang (peringkat dimulai dari 1); yang terakhir akan langsung mengeliminasi kandidat → jangan pernah melakukan hal yang sama secara berturut-turut
     const all = this.pool; if (!all.length) return "";
     const pool = (all.length > 1 && this.last) ? all.filter(c => c !== this.last) : all;
     let total = 0; for (let i = 0; i < pool.length; i++) total += this.weight(this.rankOf(pool[i]) + 1);
@@ -1888,10 +1882,10 @@ const RND = {
     }
     this.last = pool[pool.length - 1]; return this.last;
   },
-  rankOf(cmd){ return this.pool.indexOf(cmd); },   // 用**原始排名**算权重(剔掉那条不影响别人的优先级)
+  rankOf(cmd){ return this.pool.indexOf(cmd); },   // Gunakan **peringkat asli** untuk menghitung bobot (hilangkan prioritas yang tidak memengaruhi yang lain)
   async fire(){
     const cmd = this.pick(); if (!cmd) return;
-    const r = await sendCmdText(cmd, true);      // silent: 不写字幕/不亮特效/不计 Top10(用户 2026-10-17)
+    const r = await sendCmdText(cmd, true);      // senyap: tanpa subtitle/tanpa efek khusus/tidak termasuk dalam Top10 (pengguna 17-10-2026)
     if (r === false){ this.stop(); toast("Aksi acak berhenti (belum terhubung atau gagal kirim)", true); return; }
     flashChip(cmd, r);
     this.nextAt = Date.now() + this.every * 1000;
@@ -1935,13 +1929,13 @@ const RND = {
   },
 };
 RND.load();
-$("rndBadge").addEventListener("click", ()=> RND.stop());   // 顶栏指示条点一下也能停(面板没开着时用)
-/* ───────── ✏️ 快捷指令自定义(2026-10-20 用户要求: 拟人化动作组可随意删/挪) ─────────
-   只保存在本浏览器(localStorage `s2s.stage.cmdEdits`), 不动源码里的 CMD_GROUPS、也不改动作库。
-   编辑模式下点 chip **不会发送**(防直播误点); 拖拽改顺序(顺序即「🎲 随机表演」的权重),
-   点 × 隐藏; 每组底部"已隐藏 N 条"可点回。 */
-// 🏷 英文动作 id → 极短中文标签(2026-10-20 用户要求: 手动加的动作改成一两个字, 直播时一眼找到)
-// 只改**显示名**, 发送给 Vidu 的仍是原 id(cmd 不变)。本地在编辑模式下双击 chip 还能再改自己的。
+$("rndBadge").addEventListener("click", ()=> RND.stop());   // Bilah indikator di bilah atas dapat dihentikan dengan mengkliknya (digunakan saat panel tidak terbuka)
+/* ───────── ✏️ Kustomisasi perintah pintasan (permintaan pengguna 20-10-2026: Grup tindakan antropomorfik dapat dihapus/dipindahkan sesuka hati) ─────────
+ Itu hanya disimpan di browser ini (localStorage `s2s.stage.cmdEdits`), dan CMD_GROUPS dalam kode sumber tidak diubah, dan perpustakaan tindakan juga tidak diubah.
+ Klik chip dalam mode edit **tidak akan dikirim** (untuk mencegah penundaan siaran langsung); drag and drop untuk mengubah urutan (urutan adalah bobot "🎲 Random Performance"),
+ Klik × untuk menyembunyikan; "N item telah disembunyikan" di bagian bawah setiap grup dapat diklik kembali. */
+// 🏷 ID tindakan bahasa Inggris → label pendek bahasa Indonesia agar mudah dikenali saat siaran langsung
+// Hanya **nama tampilan** yang diubah; ID asli yang dikirim ke Vidu tetap sama dan dapat diubah lokal lewat klik ganda chip di mode edit.
 const CMD_LABELS = {
   fingerHeart: "jari hati", okSign: "OK", palmFistGreeting: "salam tinju", pawPose: "cakar kucing",
   rabbitPose: "telinga kelinci", threeFingerSalute: "tiga jari", doubleV: "Ganda V", rockOn: "rock",
@@ -1954,7 +1948,7 @@ const CMD_LABELS = {
 };
 const CMD_EDITS = (()=>{ try{ return JSON.parse(localStorage.getItem("s2s.stage.cmdEdits") || "{}") || {}; }catch(e){ return {}; } })();
 let CMD_EDIT = false;
-let CMD_DRAG = null;                      // 正在拖的 {cmd, group}(跨组拖拽要它)
+let CMD_DRAG = null;                      // {cmd, grup} sedang diseret (seret melintasi grup untuk mendapatkannya)
 function cmdSaveEdits(){
   try{ localStorage.setItem("s2s.stage.cmdEdits", JSON.stringify(CMD_EDITS)); }catch(e){}
   cmdFlashSaved();
@@ -1978,7 +1972,7 @@ function cmdFlashSaved(){
   clearTimeout(cmdFlashSaved._t);
   cmdFlashSaved._t = setTimeout(()=>{ t.style.color = ""; cmdSyncEditUI(); }, 2200);
 }
-// 英文 id 的常见词根(用于自动生成短中文名; 只影响显示)
+// Akar umum ID bahasa Inggris untuk menghasilkan label pendek otomatis (hanya memengaruhi tampilan)
 const CMD_WORDS = {
   heart: "hati", hand: "tangan", hands: "tangan", fist: "kepalan", palm: "telapak", greeting: "salam",
   sign: "isyarat", pose: "pose", rabbit: "kelinci", paw: "cakar", finger: "jari", fingers: "jari",
@@ -1992,24 +1986,25 @@ const CMD_WORDS = {
 function cmdAutoLabel(id){
   const raw = String(id || "");
   const parts = raw.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[\s\-_]+/).filter(Boolean);
-  let out = "";
+  const out = [];
   for (const w of parts){
-    const cn = CMD_WORDS[w.toLowerCase()];
-    if (cn) out += cn;                 // 只拼中文; 不认识的英文词不参与(避免出现"手in"这种)
-    if (out.length >= 3) break;
+    const label = CMD_WORDS[w.toLowerCase()];
+    if (label) out.push(label);
+    else if (!out.length) out.push(w);
+    if (out.length >= 2) break;
   }
-  if (out) return out.slice(0, 3);
-  return String(raw).replace(/[_\-]/g, " ").slice(0, 6);   // 全是不认识的词 → 原样取前 6 字
+  if (out.length) return out.join(" ").slice(0, 18);
+  return String(raw).replace(/[_\-]/g, " ").slice(0, 18);
 }
 function cmdLabelFor(title, cmd, fallback){
   const e = CMD_EDITS[title] || {};
   const custom = (e.labels || {})[cmd];
   if (custom) return custom;
-  // ⚠ 顺序: 自定义改名 > **组里手写的 label**(中文短名) > 内置映射 > 英文自动拼 > 原名
+  // ⚠ Urutan: nama khusus > label tulisan tangan di grup > pemetaan bawaan > ejaan otomatis ID Inggris > nama asli
   if (fallback && fallback !== cmd) return fallback;
   if (CMD_LABELS[cmd]) return CMD_LABELS[cmd];
-  // 未收录的英文 id: 自动拼一个短中文(只影响显示, 发送仍是原 id)
-  if (/^[A-Za-z0-9\s\-_]+$/.test(String(cmd)) && !/[\u4e00-\u9fff]/.test(String(cmd))){
+  // ID Inggris yang belum dipetakan: buat label pendek otomatis (hanya tampilan; ID asli tetap terkirim)
+  if (/^[a-z][A-Za-z0-9_-]*$/.test(String(cmd))){
     return cmdAutoLabel(cmd);
   }
   return fallback || cmd;
@@ -2036,7 +2031,7 @@ function cmdLabelOf(cmd){
 function cmdAddedList(title){
   return ((CMD_EDITS[title] || {}).added || []).map(x => typeof x === "string" ? { label: cmdLabelOf(x), cmd: x } : { label: x.label || x.cmd, cmd: x.cmd });
 }
-// 本组"候选全集" = 出厂项 + 别组移进来/新建的项
+// "Kumpulan kandidat lengkap" dari grup ini = item pabrik + item yang dipindahkan/baru dibuat dari grup lain
 function cmdAllItems(title){
   const items = cmdDefaults(title).slice();
   for (const it of cmdAddedList(title)) if (it.cmd && !items.some(y => y.cmd === it.cmd)) items.push(it);
@@ -2055,7 +2050,7 @@ function cmdRemovedList(title){ return ((CMD_EDITS[title] || {}).removed || []).
 function cmdSetOrder(title, order){ (CMD_EDITS[title] || (CMD_EDITS[title] = {})).order = order; cmdSaveEdits(); }
 function cmdRemove(title, cmd){
   const e = (CMD_EDITS[title] || (CMD_EDITS[title] = {}));
-  // 新建/移进来的项 → 直接从 added 里拿掉(彻底删); 出厂项 → 进"已隐藏"可恢复
+  // Item yang baru dibuat/dipindahkan → Hapus langsung dari yang ditambahkan (hapus sepenuhnya); Item pabrik → Masukkan "Tersembunyi" untuk memulihkan
   const inAdded = (e.added || []).some(x => (typeof x === "string" ? x : x.cmd) === cmd);
   if (inAdded){
     e.added = (e.added || []).filter(x => (typeof x === "string" ? x : x.cmd) !== cmd);
@@ -2070,7 +2065,7 @@ function cmdRestore(title, cmd){
   e.removed = (e.removed || []).filter(x => x !== cmd); cmdSaveEdits();
 }
 function cmdResetGroup(title){ delete CMD_EDITS[title]; cmdSaveEdits(); }
-// 跨组移动: 从源组的"显示/隐藏/追加"三处都摘掉, 放进目标组的 added
+// Pergerakan lintas grup: Hapus ketiga "Tampilkan/Sembunyikan/Tambahkan" dari grup sumber dan masukkan ke dalam "tambahan" grup target.
 function cmdMoveTo(srcGroup, dstGroup, cmd, orderArr){
   if (!srcGroup || !dstGroup || srcGroup === dstGroup || !cmd) return false;
   const eS = (CMD_EDITS[srcGroup] || (CMD_EDITS[srcGroup] = {}));
@@ -2086,7 +2081,7 @@ function cmdMoveTo(srcGroup, dstGroup, cmd, orderArr){
   cmdSaveEdits();
   return true;
 }
-// 新建一条自定义动作(原样发给 Vidu, 和"直发输入框"同一条通道)
+// Buat tindakan kustom baru (kirim ke Vidu apa adanya, di saluran yang sama dengan "kotak masukan langsung")
 function cmdAddNew(title, text){
   const t = (text || "").trim(); if (!t) return false;
   const e = (CMD_EDITS[title] || (CMD_EDITS[title] = {}));
@@ -2094,8 +2089,8 @@ function cmdAddNew(title, text){
   if (!ad.some(x => (typeof x === "string" ? x : x.cmd) === t)) ad.push({ label: t, cmd: t });
   e.added = ad;
   e.removed = (e.removed || []).filter(x => x !== t);
-  // ⚠ 不能只往 order 里塞一条: order 优先渲染, 那样新项会跑到最前面 →
-  //   先把"当前可见顺序"整体固化, 再把新项追加到末尾(想往前拖就行)
+  // ⚠ Anda tidak bisa hanya menambahkan satu item ke pesanan: pesanan dirender terlebih dahulu, sehingga item baru akan muncul di depan →
+  //   Pertama-tama padatkan "urutan yang terlihat saat ini" secara keseluruhan, lalu tambahkan item baru di akhir (seret saja ke depan jika Anda mau)
   const cur = cmdEffective(title).map(x => x.cmd).filter(x => x !== t);
   e.order = [...cur, t];
   cmdSaveEdits();
@@ -2122,14 +2117,14 @@ function renderCmdGrid(){
       rst.addEventListener("click", ()=>{ cmdResetGroup(title); renderCmdGrid(); toast("Dipulihkan: " + title); });
       h.appendChild(rst);
     }
-    // 🎲 「拟人化动作」组专属: 随机表演开关 + 间隔 + 权重偏好(池子=本组当前顺序, 顺序即优先级)
+    // 🎲 Eksklusif untuk grup "Aksi Antropomorfik": peralihan kinerja acak + interval + preferensi bobot (kumpulan = urutan grup ini saat ini, urutan adalah prioritas)
     if (title.indexOf("🎭") === 0){
       RND.pool = eff.map(x => x.cmd);
       h.classList.add("rndh");
       const rb = document.createElement("button");
       rb.id = "rndBtn"; rb.type = "button";
-      // 2026-10-29 修(用户反馈"按钮像隐藏了"): 原来这里不给文字, 全靠 RND.sync() 填;
-      // 而 sync() 在 grid.appendChild(g) 之前就调用 → $("rndBtn") 还查不到 → 空白小方块。
+      // Perbaikan 29-10-2026 (umpan balik pengguna "tombolnya sepertinya tersembunyi"): Ternyata di sini tidak ada teks, semuanya diisi oleh RND.sync();
+      // Dan sync() memanggil → $("rndBtn") sebelum grid.appendChild(g) dan tidak dapat menemukan → kotak kecil yang kosong.
       rb.textContent = "🎲 Aksi acak";
       rb.title = "pilih acak satu aksi dari grup ini sesuai bobot (hubungkan dulu)";
       const se = document.createElement("select"); se.id = "rndEvery"; se.title = "Jeda";
@@ -2144,7 +2139,7 @@ function renderCmdGrid(){
       rb.addEventListener("click", ()=> RND.on ? RND.stop() : RND.start());
       se.addEventListener("change", ()=>{
         RND.every = parseInt(se.value, 10) || 10; RND.save();
-        if (RND.on){ RND.stop(); RND.start(); }        // 立即按新间隔重排
+        if (RND.on){ RND.stop(); RND.start(); }        // Susun ulang sekarang dengan interval baru
       });
       sb.addEventListener("change", ()=>{ RND.bias = sb.value; RND.save(); RND.sync(); });
       RND.sync();
@@ -2168,7 +2163,7 @@ function renderCmdGrid(){
     }
     if (CMD_EDIT){
       const nb = document.createElement("button");
-      nb.className = "chip chipnew"; nb.type = "button"; nb.textContent = "＋ Baru";
+      nb.className = "chip chipnew"; nb.type = "button"; nb.textContent = "+ Baru";
       nb.title = "tambah aksi kustom di grup ini (dikirim apa adanya ke Vidu)";
       nb.dataset.new = "1"; nb.dataset.group = title;
       row.appendChild(nb);
@@ -2190,7 +2185,7 @@ function renderCmdGrid(){
     }
     grid.appendChild(g);
   }
-  // 📚 全库动态组(2026-10-12 用户要求默认折叠): 点击标题展开, 首次展开才拉取(懒加载)
+  // Grup dinamis perpustakaan lengkap (permintaan pengguna untuk menutupnya secara default pada 12-10-2026): Klik pada judul untuk memperluas, dan hanya menariknya setelah perluasan pertama (pemuatan lambat)
   const lg = document.createElement("div"); lg.className = "cgroup";
   const lh = document.createElement("h4"); lh.textContent = "📚 Semua aksi pustaka (pustaka sendiri · klik untuk buka)";
   lh.style.cursor = "pointer"; lg.appendChild(lh);
@@ -2201,17 +2196,17 @@ function renderCmdGrid(){
     const shown = lc.style.display !== "none";
     lc.style.display = shown ? "none" : "";
     lh.textContent = shown ? "📚 Semua aksi pustaka (pustaka sendiri · klik untuk buka)" : "📚 Semua aksi pustaka (pustaka sendiri · klik untuk tutup)";
-    // 2026-10-16 改: 每次展开都重新拉库 —— 桥端新入库的动作不必刷新页面就能出现在这里
+    // Modifikasi 16-10-2026: Muat ulang perpustakaan setiap kali diperluas - tindakan perpustakaan baru di sisi jembatan dapat muncul di sini tanpa menyegarkan halaman.
     if (!shown) refreshLibChips();
   });
-  // ⭐ 常用 Top10(近1天 · 弹幕命中/手点自动计数, 1天滚动) — Stage B 动态组
-  //   2026-10-21 用户要求: 从面板**最上面**挪到**最底部**(计数随时变, 摆在顶部会把常用组挤下去)
+  // ⭐ Top10 yang umum digunakan (hari terakhir · Penghitungan otomatis titik pukulan/tangan komentar live, 1 hari bergulir) — Grup dinamis Tahap B
+  //   21-10-2026 Permintaan pengguna: Berpindah dari **atas** ke **bawah** panel (hitungannya berubah kapan saja, dan menempatkannya di atas akan menekan grup yang umum digunakan ke bawah)
   const tg = document.createElement("div"); tg.className = "cgroup";
   const th = document.createElement("h4"); th.textContent = "⭐ Populer Top10 (dalam 1 hari · urut otomatis)"; tg.appendChild(th);
   const tc = document.createElement("div"); tc.className = "chips"; tc.id = "topChips"; tg.appendChild(tc);
   grid.appendChild(tg);
-  try { window.__renderTop && window.__renderTop(); } catch (e) {}   // 重绘后回填 Top10
-  try { RND.sync(); } catch (e) {}                                   // 元素此时已在 DOM, 回填随机表演状态
+  try { window.__renderTop && window.__renderTop(); } catch (e) {}   // Isi ulang Top10 setelah menggambar ulang
+  try { RND.sync(); } catch (e) {}                                   // Elemen tersebut sekarang berada di DOM, mengisi kembali status kinerja acak
 }
 renderCmdGrid();
 cmdSyncEditUI();
@@ -2229,19 +2224,19 @@ cmdSyncEditUI();
     }
     const del = e.target.closest("button.chipdel");
     if (del){ cmdRemove(del.dataset.group, del.dataset.cmd); renderCmdGrid(); toast("Disembunyikan: " + del.dataset.cmd); return; }
-    if (CMD_EDIT) return;                      // 编辑模式: 点 chip 不发送, 防直播误点
+    if (CMD_EDIT) return;                      // Mode edit: Mengklik chip tidak akan mengirimkannya untuk mencegah penundaan siaran langsung.
     const b = e.target.closest("button.chip"); if (!b) return;
     const _cmd = b.dataset.cmd;
     b.classList.remove("busy", "merged");
-    b.classList.add("sending");                       // ① 立刻反馈"按下了"
+    b.classList.add("sending");                       // ① Umpan balik langsung "Ditekan"
     const _r = await sendCmdText(_cmd);
     b.classList.remove("sending");
-    if (_r === "sent") markChipBusy(b);               // ② 已发出 → 等它演
-    else if (_r === "deferred") flashChip(_cmd, _r);  // 被合并成"最新优先"
+    if (_r === "sent") markChipBusy(b);               // ② Terkirim → Tunggu hingga diputar
+    else if (_r === "deferred") flashChip(_cmd, _r);  // Digabung menjadi "terbaru dulu"
 
   });
-  // 拖拽排序(编辑模式)
-  // 编辑模式双击 chip: 只改显示名(发送内容不变)
+  // Penyortiran seret dan lepas (mode edit)
+  // Klik dua kali chip dalam mode edit: hanya nama tampilan yang diubah (konten yang dikirim tetap tidak berubah)
   grid.addEventListener("dblclick", e=>{
     if (!CMD_EDIT) return;
     const w = e.target.closest(".chipwrap"); if (!w) return;
@@ -2250,7 +2245,7 @@ cmdSyncEditUI();
     const cur = b.textContent;
     const t = prompt("beri nama pendek untuk aksi ini (hanya ubah tampilan, isi yang dikirim tetap " + w.dataset.cmd + ")", cur);
     if (t === null) return;
-    cmdSetLabel(w.dataset.group, w.dataset.cmd, (t || "").trim().slice(0, 6));
+    cmdSetLabel(w.dataset.group, w.dataset.cmd, (t || "").trim().slice(0, 18));
     renderCmdGrid(); toast("Nama diubah: " + (t || "").trim());
   });
   grid.addEventListener("dragstart", e=>{
@@ -2281,7 +2276,7 @@ cmdSyncEditUI();
     const before = (e.clientX - rect.left) < rect.width / 2;
     const order = base.slice();
     order.splice(idx + (before ? 0 : 1), 0, src);
-    if (srcGroup !== group){                                  // 跨组: 归到目标组(源组里隐藏)
+    if (srcGroup !== group){                                  // Lintas grup: termasuk dalam grup sasaran (tersembunyi di grup sumber)
       if (cmdMoveTo(srcGroup, group, src, order)){ renderCmdGrid(); toast(`Dipindah ke[${group}]`); }
       return;
     }
@@ -2328,10 +2323,10 @@ $("btnCmds").addEventListener("click", ()=>{
   cmdsShowTab("act");
   const p = $("cmds"); p.classList.toggle("open");
   if (p.classList.contains("open")){ $("songs").classList.remove("open"); $("vpanel").classList.remove("open"); }
-  // 全库组已改懒加载: 首次点击「📚 全库动作」标题才拉取
+  // Seluruh grup perpustakaan telah diubah menjadi pemuatan lambat: grup tersebut akan ditarik hanya setelah mengklik judul "📚 Tindakan perpustakaan lengkap" untuk pertama kalinya.
 });
 $("btnCmdsX").addEventListener("click", ()=>$("cmds").classList.remove("open"));
-/* ⏹ 中断当前动作(2026-10-28 用户点单): 清掉排队 + 停话; 已在 Vidu 播的动作撤不回 */
+/* ⏹ Interupsi tindakan saat ini (perintah pengguna 28-10-2026): hapus antrian + hentikan panggilan; tindakan yang telah disiarkan di Vidu tidak dapat dibatalkan */
 $("btnActStop") && $("btnActStop").addEventListener("click", async ()=>{
   const b = $("btnActStop"); if (b) b.disabled = true;
   try{
@@ -2340,12 +2335,12 @@ $("btnActStop") && $("btnActStop").addEventListener("click", async ()=>{
   }catch(e){ toast("Gagal menghentikan: " + (e.message||e), true); }
   finally{ if (b) b.disabled = false; }
 });
-// 便于自测/截图: ?cmds=1 直接开面板, &edit=1 顺带进编辑模式(2026-10-20)
+// Nyaman untuk tes mandiri/tangkapan layar: ?cmds=1 untuk membuka panel secara langsung, &edit=1 untuk masuk ke mode pengeditan (20-10-2026)
 try{
   const _q = new URLSearchParams(location.search);
-  // ?seed=1: 预览用 —— 把几个英文 id 塞进拟人化组, 验证标签是否变成短中文
+  // ?seed=1: Untuk pratinjau - masukkan beberapa ID bahasa Inggris ke grup antropomorfik dan periksa label pendeknya
   if (_q.get("seed") === "1"){
-    const g = "🎭 拟人化动作";
+    const g = "🎭 Tindakan antropomorfik";
     for (const id of ["fingerHeart","okSign","palmFistGreeting","pawPose","rabbitPose",
                       "threeFingerSalute","doubleV","rockOn","hand-over-heart","vulcan salute"]){
       cmdAddNew(g, id);
@@ -2358,9 +2353,9 @@ try{
   }
 }catch(e){}
 
-/* ───────── 🖼 参考图面板(2026-10-17 接入 type=11 prompt_operation) ─────────
-   换装 / 拿起指定商品 / 换背景。服务端**成功没有回执**(数秒内画面自己变), 失败才回 type=14;
-   实测铁律: ①换装不传 kind ②图里不能有人脸 ③切换前先还原并等 16s ④本地 127.0.0.1 的图服务端取不到。 */
+/* ───────── 🖼 Panel gambar referensi (tipe akses 17-10-2026=11 operasi_prompt) ─────────
+ Ganti pakaian/ambil produk yang ditunjuk/ganti latar belakang. Server akan **tidak ada pengakuan jika berhasil** (layar akan berubah secara otomatis dalam beberapa detik), dan hanya akan merespons jika gagal type=14;
+ Aturan praktis pengukuran sebenarnya: ① ​​Jangan mentransfer jenis saat mengganti pakaian ② Tidak ada wajah di gambar ③ Pulihkan dan tunggu 16 detik sebelum beralih ④ Server gambar lokal 127.0.0.1 tidak bisa mendapatkannya. */
 const REF = { name:"", dataUrl:"", uri:"" };
 async function refSync(){
   if (!state.liveId){ $("refState").textContent = "Saat ini: Belum terhubung"; return; }
@@ -2372,7 +2367,7 @@ async function refSync(){
     $("refState").textContent = m.length
       ? `Saat ini: terpasang ${m.join(" / ")}${k ? " (" + k + ")" : " (ganti baju/Kenali otomatis)"}${ackTxt}`
       : `Saat ini: tidak ada${ackTxt}`;
-  }catch(e){ /* 桥未起/旧版本: 静默 */ }
+  }catch(e){ /* Qiao Wei Qi/Versi lama: Diam */ }
 }
 function refPickShow(thumb, hint){
   const box = $("refThumb"); box.replaceChildren();
@@ -2391,7 +2386,7 @@ async function refApply(kind, label){
   if (!uri){ toast("pilih gambar referensi dulu (atau tempel tautan pendek)", true); return; }
   const userText = ($("refText").value || "").trim() || refDefaultText(kind);
   try{
-    // 铁律③: 已有参考图挂着 → 先 remove 再等 16 秒, 否则新的 garment/background 常静默不生效
+    // Aturan besi ③: Sudah ada gambar referensi yang digantung → hapus terlebih dahulu lalu tunggu 16 detik, jika tidak, pakaian/latar belakang baru akan diam dan tidak akan berpengaruh.
     const st = await api("/api/prompt");
     if (((st.mounted || []).length) > 0){
       $("refState").textContent = "Saat ini: Memulihkan referensi lama…";
@@ -2403,12 +2398,12 @@ async function refApply(kind, label){
       }
     }
     const item = { image_uri: uri, image_id: "ref-" + Date.now().toString(36), user_text: userText };
-    if (kind) item.kind = kind;                      // 换装故意不传 kind(实测更稳)
+    if (kind) item.kind = kind;                      // Jenis tersebut sengaja tidak dikirimkan saat berganti pakaian (pengukuran sebenarnya lebih stabil)
     const t0 = Date.now() / 1000;
     $("refState").textContent = "Saat ini: Terkirim[" + label + "]· menunggu balasan…";
     await api("/api/prompt", {method:"POST", body:JSON.stringify({op_type:"switch", images:[item]})});
     toast(`Terkirim[${label}]· tunggu Vidu balasan…`);
-    // 服务端会回 type=12 ack(2026-10-17 实锤) → 轮询确认到底成没成, 不用靠猜画面
+    // Server akan merespon dengan type=12 ack (palu asli 2026-10-17) → Polling untuk memastikan berhasil atau tidak, tidak perlu menebak layar
     for (const ms of [2500, 3000, 4000, 5000]){
       await new Promise(r => setTimeout(r, ms));
       let st2 = null;
@@ -2439,7 +2434,7 @@ $("btnRefsX").addEventListener("click", ()=> $("refs").classList.remove("open"))
 $("btnRefPick").addEventListener("click", ()=> $("refFile").click());
 $("refFile").addEventListener("change", e=>{
   const f = (e.target.files || [])[0]; if (!f) return;
-  if (!/^image\//.test(f.type || "")){ toast("只支持图片", true); return; }
+  if (!/^image\//.test(f.type || "")){ toast("Hanya mendukung gambar", true); return; }
   if (f.size > 12 * 1024 * 1024){ toast("Gambar terlalu besar (>12MB)", true); return; }
   const rd = new FileReader();
   rd.onload = ()=>{
@@ -2452,7 +2447,7 @@ $("refFile").addEventListener("change", e=>{
 });
 $("refUri").addEventListener("input", ()=>{
   const box = $("refUri");
-  // Explorer「复制路径」会带引号("C:\...\扇子.jpg") → 自动剥掉; 本机路径由桥端直接读盘上传成短链
+  // "Jalur penyalinan" Explorer akan berisi tanda kutip ("C:\...\fan.jpg") → otomatis dihapus; jalur lokal langsung dibaca dari disk melalui jembatan dan diunggah ke tautan pendek
   const v = (box.value || "").trim().replace(/^["']+|["']+$/g, "").trim();
   if (v !== box.value.trim()) box.value = v;
   if (v){
@@ -2470,9 +2465,9 @@ $("btnRefClear").addEventListener("click", async ()=>{
   catch(e){ toast("Pulihkan gagal: " + (e.message||e), true); }
 });
 
-/* ───────── Stage B: 自动匹配开关 / ⭐Top10 / 确认条(3s 轮询 /api/dmcmd/state) ─────────
-   off=纯手点(用户拍板) · confirm=T0直发+T2结果进确认条 · auto=T2结果也直发。
-   计数在桥端 /api/cmd 与路由触发处统一进行, 1 天滚动排序。 */
+/* ───────── Stage B: sakelar pencocokan otomatis / ⭐Top10 / bilah konfirmasi (polling 3 dtk /api/dmcmd/state) ─────────
+   off=manual murni (keputusan pengguna) · confirm=T0 langsung kirim + hasil T2 masuk bilah konfirmasi · auto=hasil T2 juga langsung kirim.
+   Penghitungan dilakukan terpusat di bridge /api/cmd dan pemicu rute, urutan bergulir 1 hari. */
 let autoState = { enabled:false, mode:"confirm", top:[], pending:[] };
 async function loadAutoState(){
   try{
@@ -2483,7 +2478,7 @@ async function loadAutoState(){
     if (document.activeElement !== sel) sel.value = autoState.mode === "auto" ? "auto" : "confirm";
     renderTop();
     renderConfirmBar();
-  }catch(e){ /* 桥未起/旧版本: 静默 */ }
+  }catch(e){ /* Qiao Wei Qi/Versi lama: Diam */ }
 }
 function renderTop(){
   const box = $("topChips"); if (!box) return;
@@ -2503,7 +2498,7 @@ function renderTop(){
     box.appendChild(b);
   }
 }
-  window.__renderTop = renderTop;   // 面板重绘后要能立刻回填 Top10
+  window.__renderTop = renderTop;   // Setelah panel digambar ulang, Top10 harus langsung terisi kembali
 function renderConfirmBar(){
   const bar = $("confirmBar"); if (!bar) return;
   const list = autoState.pending || [];
@@ -2552,11 +2547,11 @@ $("autoModeSel").addEventListener("change", async e=>{
 });
 setInterval(loadAutoState, 3000);
 loadAutoState();
-loadAvatarStill();          // 未连线底图: 上一次连线数字人的原始图
+loadAvatarStill();          // Gambar dasar saat tidak terhubung: gambar asli avatar digital pada koneksi terakhir
 
-/* ───────── 音色热切面板(2026-10-11): 点顶栏音色 pill → 右滑面板 → 点击即热切 ─────────
-   后端: GET /api/tts/voices(列表) + POST /api/tts/voice(热切+持久化) + POST /api/tts/preview(试听 WAV)。
-   引擎每次合成都实时读 tts.voice → 直播中切换, 下一句话就换嗓子, Vidu 端口型照跟不断线。 */
+/* ───────── Panel ganti suara cepat (2026-10-11): klik pil suara di bilah atas → panel geser kanan → klik langsung ganti ─────────
+   Backend: GET /api/tts/voices (daftar) + POST /api/tts/voice (ganti cepat + simpan permanen) + POST /api/tts/preview (coba WAV).
+   Mesin membaca tts.voice secara real-time setiap sintesis → ganti saat live, kalimat berikutnya langsung ganti suara, port Vidu tetap mengikuti tanpa putus. */
 let vpAudio = null;
 async function loadVoices(){
   const box = $("voiceList"); if (!box) return;
@@ -2621,7 +2616,7 @@ $("btnStop").addEventListener("click", async ()=>{
   finally{ $("btnStop").disabled = false; }
 });
 
-/* 停止演唱(歌单面板): 打断当前播放, 歌词面板/点播高亮随状态轮询自动复位 */
+/* Hentikan nyanyian (panel playlist): potong pemutaran saat ini, panel lirik/sorotan putar audio otomatis pulih mengikuti polling status */
 $("btnStopSong").addEventListener("click", async ()=>{
   $("btnStopSong").disabled = true;
   try{ await api("/api/interrupt", {method:"POST"}); toast("Nyanyi dihentikan"); }
@@ -2629,10 +2624,10 @@ $("btnStopSong").addEventListener("click", async ()=>{
   finally{ $("btnStopSong").disabled = false; }
 });
 
-/* ───────── 点播歌单(按钮网格) ───────── */
+/* ───────── Playlist putar audio (kisi tombol) ───────── */
 let songCache = [];
 let songPlaying = null;
-let songFold = {};            // 专辑分组折叠状态: 分组名 → true 表示收起(点标题切换)
+let songFold = {};            // Status lipat grup album: nama grup → true berarti terlipat (klik judul untuk mengganti)
 
 async function refreshFiles(){
   try{
@@ -2662,7 +2657,7 @@ function renderSongs(){
     if (f.lib !== curLib){
       curLib = f.lib;
       const total = songCache.filter(x => x.lib === curLib).length;
-      const folded = !!songFold[curLib] && !kw;      // 搜索时强制展开
+      const folded = !!songFold[curLib] && !kw;      // Paksa terbuka saat mencari
       const h = document.createElement("div");
       h.className = "songlib";
       const s1 = document.createElement("span");
@@ -2675,7 +2670,7 @@ function renderSongs(){
       h.addEventListener("click", () => { songFold[curLib] = !songFold[curLib]; renderSongs(); });
       grid.appendChild(h);
     }
-    if (songFold[f.lib] && !kw) continue;            // 收起的分组只留标题
+    if (songFold[f.lib] && !kw) continue;            // Grup terlipat hanya menyisakan judul
     const el = document.createElement("div");
     el.className = "song" + (songPlaying === f.name ? " playing" : "");
     el.title = `${f.name} · ${(f.size/1048576).toFixed(1)}MB\nklik=putar · ✎=putar dengan subtitle · ×=hapus`;
@@ -2690,7 +2685,7 @@ function renderSongs(){
     scr.className = "scr"; scr.textContent = "✎"; scr.title = "putar dengan teks subtitle";
     scr.addEventListener("click", ev => { ev.stopPropagation(); playSong(f.name, true); });
     el.appendChild(t); el.appendChild(m); el.appendChild(scr);
-    if (f.lib === "main") el.appendChild(del);       // 挂载歌单(lib)只读: 不给 × , 免得误点报错
+    if (f.lib === "main") el.appendChild(del);       // Playlist terpasang (lib) hanya-baca: tanpa tombol ×, agar tidak salah klik lalu error
     el.addEventListener("click", () => playSong(f.name, false));
     grid.appendChild(el);
   }
@@ -2699,12 +2694,12 @@ async function playSong(name, askScript){
   if (!state.liveId){ toast("hubungkan dulu baru putar lagu", true); return; }
   let script = "";
   if (askScript) script = prompt("teks subtitle sinkron(boleh kosong; nama sama dengan lagu .txt otomatis ikut):", "") || "";
-  capSuppress(true);            // 点歌瞬间就藏画面字幕层(不用等下一次轮询), 免得先露一眼歌词
+  capSuppress(true);            // Saat memilih lagu, lapisan subtitle langsung disembunyikan (tanpa menunggu polling berikutnya), supaya lirik tidak sempat terlihat
   try{
     const r = await api("/api/say/file", {method:"POST", body:JSON.stringify({file_name:name, script})});
     toast("▶ " + name + " (" + r.seconds + "s)");
   }catch(e){
-    capSuppress(false);         // 点播失败 → 立刻恢复
+    capSuppress(false);         // Putar audio gagal → langsung pulihkan
     toast("Gagal memutar: " + (e.message||e), true);
   }
 }
@@ -2759,7 +2754,7 @@ $("btnImportFolder").addEventListener("click", async ()=>{
   finally{ btn.disabled = false; btn.textContent = "📥 Impor folder lokal"; }
 });
 
-/* ───────── 音色 ───────── */
+/* ───────── Suara ───────── */
 async function refreshVoices(){
   try{
     const d = await api("/api/tts/voices");
@@ -2795,7 +2790,7 @@ $("btnPreview").addEventListener("click", async ()=>{
   finally{ btn.disabled = false; btn.textContent = "▶ Coba dengar"; }
 });
 
-/* ───────── 动作库 ───────── */
+/* ───────── Pustaka aksi ───────── */
 async function refreshLibs(){
   try{
     const d = await api("/api/actions/libs");
@@ -2809,7 +2804,7 @@ async function refreshLibs(){
       if (String(it.id) === cur) o.selected = true;
       sel.appendChild(o);
     }
-  }catch(e){ /* 未填 key 或网络问题静默 */ }
+  }catch(e){ /* Diam saja bila key kosong atau ada masalah jaringan */ }
 }
 $("btnActRefresh").addEventListener("click", refreshLibs);
 $("btnActNew").addEventListener("click", async ()=>{
@@ -2831,9 +2826,9 @@ $("btnActAdd").addEventListener("click", async ()=>{
   catch(e){ toast("Gagal menambah: " + (e.message||e), true); }
 });
 
-/* ───────── 设置 ───────── */
-/* 🎭 人设库(2026-10-29): 列表 / 切换。人设文件在 personas/<id>.json, 可并行建好几套 */
-/* ⭐ 专属会员(2026-11-01): 名单维护 + 进场欢迎 */
+/* ───────── Pengaturan ───────── */
+/* 🎭 Pustaka persona (2026-10-29): daftar / ganti. File persona ada di personas/<id>.json, beberapa set bisa dibuat paralel */
+/* ⭐ Anggota eksklusif (2026-11-01): kelola daftar + sambutan saat masuk */
 let PATRONS = [];
 
 async function loadPatrons(){
@@ -2845,7 +2840,7 @@ async function loadPatrons(){
     if (!PATRONS.length){
       const s0 = document.createElement("span");
       s0.style.cssText = "color:var(--dim);font-size:12px";
-      s0.textContent = "Belum ada member —— isi nickname di atas lalu klik[＋ Tambah].";
+      s0.textContent = "Belum ada member —— isi nama panggilan di atas lalu klik[+ Tambah].";
       box.appendChild(s0); return;
     }
     for (const it of PATRONS){
@@ -2906,13 +2901,13 @@ async function loadPersonas(){
     if (hint) hint.textContent = cur
       ? `Saat ini: ${cur.name} (${cur.chars}  karakter)· folder ${d.dir}`
       : `Belum pilih persona · folder ${d.dir || "personas/"}`;
-    // 2026-10-29 修: 「人设 system」文本框原来一直显示 config.llm.system_prompt(旧全局字段),
-    // 于是选了小汐、框里却还是小雅的文字 → 看着像没切成功。这里用当前人设的 prompt 覆盖它。
+    // Perbaikan 2026-10-29: kotak teks "sistem persona" sebelumnya selalu menampilkan config.llm.system_prompt (field global lama),
+    // Jadi meski sudah memilih Kina, isi kotak masih teks Kina → terlihat seperti gagal berpindah. Di sini isinya ditimpa dengan prompt persona aktif.
     const ta = $("s_llm_sys"), sh = $("llmSysHint");
     if (cur && d.prompt){
       if (ta && document.activeElement !== ta) ta.value = d.prompt;
-      if (ta) ta.dataset.ro = "1";        // 人设激活 → 框只读(要改请用上面的💾按钮)
-      const pv = $("s_prevtxt");          // 试听文案也别写死人设名
+      if (ta) ta.dataset.ro = "1";        // Persona aktif → kotak hanya-baca (untuk mengubah gunakan tombol 💾 di atas)
+      const pv = $("s_prevtxt");          // Teks pratinjau juga jangan memakai nama persona secara tetap
       if (pv && pv.dataset.auto === "1") pv.value = `Halo, Aku${cur.name}, kalau bicara dengan suara ini, jadi seperti ini rasanya.`;
       if (sh) sh.textContent = ` (= Persona aktif[${cur.name}]· setelah edit klik[💾 Simpan ke persona aktif])`;
     }else if (sh){
@@ -2994,7 +2989,7 @@ async function loadSettings(){
       $("s_cap_mask").checked = capCfg.maskIds;
       applyCapCfg();
     }
-    // 动作库(2026-10-11: 勾选框之前是装饰性的——既不读也不存配置, 永远显示未勾选)
+    // Pustaka aksi (2026-10-11: kotak centang sebelumnya hanya hiasan — tidak dibaca dan tidak disimpan ke konfigurasi, selalu tampil tidak tercentang)
     { const act = s.action || {};
       $("s_act_en").checked = act.enabled === true;
       if (act.library_id != null && act.library_id !== "") $("s_act_lib").value = String(act.library_id);
@@ -3032,9 +3027,9 @@ $("btnSave").addEventListener("click", async ()=>{
           key_file: $("s_llm_keyfile").value.trim(),
           temperature: Number($("s_llm_temp").value)||0.7,
           max_tokens: Number($("s_llm_maxtok").value)||300,
-          /* 2026-10-30: 选了人设时不要把文本框内容写回 llm.system_prompt ——
-             框里显示的是人设内容, 写进去会造成"人设文本 / 全局字段"两处漂移。
-             改人设请用「💾 保存到当前人设」。 */
+          /* 2026-10-30: saat persona dipilih, jangan menulis isi kotak teks kembali ke llm.system_prompt ——
+             kotak menampilkan isi persona; menulisnya balik akan membuat "teks persona / field global" menyimpang ganda.
+             Untuk mengubah persona gunakan "💾 Simpan ke persona saat ini". */
           ...($("s_llm_sys").dataset.ro === "1" ? {} : {system_prompt: $("s_llm_sys").value})},
     tts: {chunk_ms: Number($("s_chunk").value)||100},
     session: {greeting: $("s_greeting").value, idle_timeout_seconds: Number($("s_idle").value)||300,
@@ -3043,13 +3038,13 @@ $("btnSave").addEventListener("click", async ()=>{
   };
   if ($("s_artc_key").value.trim()) patch.rtc.artc.app_key = $("s_artc_key").value.trim();
   if ($("s_trtc_key").value.trim()) patch.rtc.trtc.secret_key = $("s_trtc_key").value.trim();
-  // 空字段不覆盖
+  // Field kosong tidak menimpa
   if (!patch.avatar.avatar_id) delete patch.avatar.avatar_id;
   if (!patch.rtc.artc.app_id) delete patch.rtc.artc.app_id;
   if (!patch.rtc.trtc.sdk_app_id) delete patch.rtc.trtc.sdk_app_id;
   try{
     await api("/api/settings", {method:"POST", body:JSON.stringify(patch)});
-    // 画面内字幕层是纯前端渲染 → 保存后立刻用新值重画, 不用刷新(其余设置下次连线生效)
+    // Lapisan subtitle di dalam layar dirender murni di frontend → setelah disimpan langsung digambar ulang dengan nilai baru, tanpa perlu refresh (pengaturan lain berlaku pada koneksi berikutnya)
     capCfg.on = patch.stage.cap_overlay;
     capCfg.offsetPx = patch.stage.cap_offset_px;
     capCfg.lines = patch.stage.cap_lines;
@@ -3082,17 +3077,17 @@ $("s_img").addEventListener("change", ()=>{
   rd.onload = async ()=>{
     try{
       await api("/api/settings", {method:"POST", body:JSON.stringify({avatar:{image_uri: rd.result, avatar_id: null}})});
-      $("s_avatar_id").value = "";                     // 临时图与平台资产互斥, 同步清掉表单
+      $("s_avatar_id").value = "";                     // Gambar sementara dan aset platform saling eksklusif, form ikut dibersihkan
       toast("Gambar avatar tersimpan, berlaku saat koneksi berikutnya (pilihan aset platform dihapus)");
     }catch(e){ toast("Gagal menyimpan: " + (e.message||e), true); }
   };
   rd.readAsDataURL(f);
 });
 
-/* ───────── 抽屉 / 键盘 ───────── */
-/* 抽屉/歌单面板挂进右侧字幕事件区: 只覆盖它, 视频区零位移(推流约束)
-   ⚠️ 2026-10-17: 新加面板必须同时加进这张表, 否则面板会按视口定位**盖住数字人**
-   (参考图面板第一版就漏了 → 用户报"弹出来挡住了数字人") */
+/* ───────── Laci / keyboard ───────── */
+/* Laci/panel playlist dipasang ke area peristiwa subtitle di kanan: hanya menutupinya, area video tidak bergeser sedikit pun (batasan siaran)
+   ⚠️ 2026-10-17: panel baru wajib ikut ditambahkan ke tabel ini, jika tidak panel akan menutupi **avatar digital** sesuai posisi viewport
+   (panel gambar referensi versi pertama sempat terlewat → pengguna melapor "muncul dan menutupi avatar digital") */
 $("rightPanel").appendChild($("drawer"));
 $("rightPanel").appendChild($("songs"));
 $("rightPanel").appendChild($("cmds"));
@@ -3101,10 +3096,10 @@ $("rightPanel").appendChild($("refs"));
 $("rightPanel").appendChild($("choreo"));
 
 
-/* ───────── 视频区 / 右栏：可拖动调宽（2026-10-20 用户要求） ─────────
-   拖动中间的分隔条改右栏宽度（240px ~ 屏宽 75%）；双击复位 420px；
-   顶栏「⤢ 全屏视频」一键折叠右栏；宽度存 localStorage。
-   只改一个 CSS 变量 --rightW，视频区 flex:1 自动吃剩余宽度 → 两者铺满整屏。 */
+/* ───────── Area video / kolom kanan: lebar bisa diatur dengan seret (permintaan pengguna 2026-10-20) ─────────
+   Seret pemisah di tengah untuk mengubah lebar kolom kanan (240px ~ 75% lebar layar); klik dua kali untuk reset 420px;
+   tombol "⤢ Video layar penuh" di bilah atas melipat kolom kanan sekali klik; lebar disimpan di localStorage.
+   Hanya mengubah satu variabel CSS --rightW, area video flex:1 otomatis mengisi sisa lebar → keduanya memenuhi layar. */
 (function stageSplit(){
   const main = $("main"), sp = $("splitter"), panel = $("rightPanel");
   if (!main || !sp || !panel) return;
@@ -3114,7 +3109,7 @@ $("rightPanel").appendChild($("choreo"));
   function apply(w){
     const v = Math.max(MIN, Math.min(maxW(), Math.round(w || DEF)));
     main.style.setProperty("--rightW", v + "px");
-    main.dataset.rightw = String(v);        // 调试可见: DOM 里能直接读到实际生效的宽度
+    main.dataset.rightw = String(v);        // Terlihat saat debugging: lebar efektif bisa langsung dibaca di DOM
     return v;
   }
   function curW(){
@@ -3164,14 +3159,14 @@ $("rightPanel").appendChild($("choreo"));
 
 $("btnDrawer").addEventListener("click", ()=>{ $("drawer").classList.add("open"); loadSettings(); refreshVoices(); refreshLibs(); refreshFiles(); });
 
-/* ───────── 资产库（形象） ───────── */
+/* ───────── Pustaka aset (avatar) ───────── */
 async function loadAvatars(){
   const box = $("avList");
   box.innerHTML = '<div style="color:#61728c;font-size:12px">Mengambil…</div>';
   box.style.display = "block";
   try{
     const d = await api("/api/avatars");
-    d.items.sort((a, b)=> String(b.created_at||"").localeCompare(String(a.created_at||"")));   // 新建的排最前, 上传立刻看得见
+    d.items.sort((a, b)=> String(b.created_at||"").localeCompare(String(a.created_at||"")));   // Yang baru dibuat diurutkan paling depan, unggahan langsung terlihat
     if (!d.items.length){
       box.innerHTML = '<div style="color:#61728c;font-size:12px">Akun belum punya aset avatar, pakai[⬆ Unggah gambar buat avatar]unggah foto satu orang.</div>';
       return;
@@ -3209,7 +3204,7 @@ async function loadAvatars(){
       bUse.textContent = "Aktifkan";
       bUse.onclick = async ()=>{
         try{ await api("/api/avatars/use", {method:"POST", body:JSON.stringify({avatar_id: it.id})});
-             $("s_avatar_id").value = it.id;               // 同步抽屉表单, 防保存设置把选择覆盖回去
+             $("s_avatar_id").value = it.id;               // Sinkronkan form laci, cegah pengaturan tersimpan menimpa pilihan kembali
              toast("Diaktifkan[" + it.name + "], berlaku saat koneksi berikutnya"); loadAvatars(); }
         catch(e){ toast("Gagal mengaktifkan: " + (e.message||e), true); }
       };
@@ -3246,7 +3241,7 @@ $("avFile").addEventListener("change", async ()=>{
   $("avFile").value = "";
 });
 
-/* ───────── Vidu API Key 切换 ───────── */
+/* ───────── Ganti Vidu API Key ───────── */
 async function loadKeys(){
   try{
     const d = await api("/api/vidu/keys");
@@ -3341,8 +3336,8 @@ function kbRender(){
   }).join("");
 }
 
-/* 2026-10-29 口播动作默认折叠(用户要求): 它是一长串口播稿动作描述, 展开会盖住
-   真正的快捷指令分组。状态记 localStorage, 下次打开保持。 */
+/* 2026-10-29 Aksi lisan dilipat secara default (permintaan pengguna): isinya daftar panjang deskripsi aksi naskah lisan, jika dibuka akan menutupi
+   grup perintah cepat yang sebenarnya. Status disimpan di localStorage, dipertahankan saat dibuka lagi. */
 const KB_CMD_OPEN_KEY = "s2s.stage.kbCmdOpen";
 let KB_CMD_OPEN = (()=>{ try{ return localStorage.getItem(KB_CMD_OPEN_KEY) === "1"; }catch(e){ return false; } })();
 function kbCmdApplyOpen(count){
@@ -3466,7 +3461,7 @@ kb.timer = setInterval(()=>{ if ($("koubo").classList.contains("open") || (kb.st
 kbLoad(true);
 
 
-/* ───────── 🎬 固定编排(2026-11-01): 多组动作随机轮播, 走动作通道不影响放歌 ───────── */
+/* ───────── 🎬 Koreografi tetap (2026-11-01): beberapa grup gerakan diputar acak, lewat jalur aksi tanpa mengganggu pemutaran lagu ───────── */
 let CH = { groups: [], step_gap_s: 2, group_gap_s: 15, state: {} };
 
 function chEsc(x){ return String(x == null ? "" : x).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
@@ -3497,7 +3492,7 @@ function renderChoreo(){
   if (!groups.length){
     const d = document.createElement("div");
     d.style.cssText = "color:var(--dim);font-size:12px";
-    d.textContent = "Belum ada grup aksi —— isi nama grup di bawah + satu aksi per baris, klik[＋ Tambah grup].";
+    d.textContent = "Belum ada grup aksi —— isi nama grup di bawah + satu aksi per baris, klik[+ Tambah grup].";
     box.appendChild(d); return;
   }
   for (const g of groups){
@@ -3536,16 +3531,16 @@ function renderChoreo(){
   }
 }
 
-/* 🎯 从现有动作挑选(2026-11-01 用户要求): 不用手打命令, 直接点面板里已有的动作 */
+/* 🎯 Pilih dari tindakan yang ada (permintaan pengguna 01-11-2026): Tidak perlu mengetikkan perintah secara manual, cukup klik tindakan yang ada di panel */
 const CH_PICK = { src: "", dirty: false };
 
 function chPickSources(){
-  // 面板里的分组(CMD_GROUPS) —— 复用快捷指令的数据, 不需要另建一套
+  // Pengelompokan di panel (CMD_GROUPS) - gunakan kembali data instruksi pintasan, tidak perlu membuat set lain
   const box = $("chPickSrc"); if (!box) return;
   const cur = box.value || CH_PICK.src;
   box.innerHTML = CMD_GROUPS.map(g => `<option value="${chEsc(g[0])}">${chEsc(g[0])}</option>`).join("");
-  // 默认优先拟人化
-  const prefer = CMD_GROUPS.find(g => String(g[0]).indexOf("拟人化") >= 0);
+  // Default ke grup tindakan antropomorfik
+  const prefer = CMD_GROUPS.find(g => String(g[0]).indexOf("🎭") === 0);
   box.value = cur || (prefer ? prefer[0] : (CMD_GROUPS[0] || [""])[0]);
   CH_PICK.src = box.value;
 }
@@ -3613,7 +3608,7 @@ async function saveChoreo(){
   }catch(e){ toast("Gagal menyimpan: " + (e.message||e), true); }
 }
 
-/* 🎬 编排现在是快捷指令里的一个子页签(2026-11-01 用户要求并入) */
+/* 🎬 Pengaturan sekarang menjadi sub-tab di perintah pintasan (permintaan pengguna untuk menggabungkan 2026-11-01) */
 let CMDS_TAB = "act";
 
 function cmdsShowTab(tab){
@@ -3626,7 +3621,7 @@ function cmdsShowTab(tab){
   if (isCh) loadChoreo();
 }
 
-// 把编排面板真正挪进「快捷指令」面板里(2026-11-01), 不依赖 HTML 中的书写位置
+// Benar-benar memindahkan panel pengaturan ke panel "Perintah Pintasan" (01-11-2026), tanpa bergantung pada posisi penulisan dalam HTML
 try{
   const _cm = $("cmds"), _ch = $("choreo");
   if (_cm && _ch && _ch.parentElement !== _cm) _cm.appendChild(_ch);
@@ -3651,7 +3646,7 @@ $("chAdd") && $("chAdd").addEventListener("click", async ()=>{
   }]);
   $("chName").value = ""; $("chSteps").value = "";
   renderChoreo();
-  await saveChoreo();                       // 2026-11-01: 添加后立刻落盘, 不用再点保存
+  await saveChoreo();                       // 01-11-2026: Lakukan pemesanan segera setelah ditambahkan, tidak perlu klik simpan lagi
   toast("Ditambahkan dan disimpan: " + name);
 });
 $("chStart") && $("chStart").addEventListener("click", async ()=>{
@@ -3669,8 +3664,8 @@ $("chStop") && $("chStop").addEventListener("click", async ()=>{
 });
 setInterval(()=>{ if ($("choreo") && $("choreo").style.display !== "none") loadChoreo(); }, 2500);
 
-/* ───────── 启动 ───────── */
-fxApply();                    // 动作特效开关: 按上次状态应用(必须晚于 fxRows 声明 —— 2026-10-17 踩过 TDZ 坑: 页面脚本中断、连线按钮失效)
+/* ───────── Mulai ───────── */
+fxApply();                    // Sakelar efek tindakan: Terapkan sesuai dengan keadaan terakhir (harus lebih lambat dari pernyataan fxRows - 17-10-2026 Melangkah melalui lubang TDZ: skrip halaman terputus, tombol koneksi tidak valid)
 loadSettings();
 refreshVoices();
 refreshFiles();

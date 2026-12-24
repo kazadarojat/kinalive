@@ -1,4 +1,4 @@
-# refs/ —— 参考图目录（不入库）
+# refs/ — folder gambar referensi (tidak masuk git)
 
-放你自己的换装图 / 商品图 / 背景图，舞台页「🖼 参考图」面板会读这里的文件。
-本目录内容已在 .gitignore 中排除，不会被提交。
+Taruh gambar ganti pakaian / produk / latar milikmu di sini. Panel "Referensi" di halaman panggung membaca file dari folder ini.
+Isi folder ini sudah dikecualikan di .gitignore dan tidak akan ikut di-commit.

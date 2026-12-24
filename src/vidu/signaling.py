@@ -1,14 +1,14 @@
-"""Vidu 组件版 WebSocket 信令客户端(/live/v1/external-lives/{live_id}/stream)。
+"""Klien pensinyalan WebSocket versi komponen Vidu (/live/v1/external-lives/{live_id}/stream).
 
-协议要点(官方《详细参数》):
-- 文本帧 = JSON WsSignal: {"type","live_id","conn_id","seq_id","payload"}; 二进制帧 = 裸 PCM
-- 首帧必须是 conn_init(1); 成功回执前上行的音频帧 / audio_interrupted / prompt_operation 会被丢弃
-- conn_init_ack(2).success=true 才算就绪; error_code=NOT_READY → 重发 conn_init, **不要重连 WS**
-- 服务端约每 5s 发 ping, 约 15s 未回 pong 即断开(普通数据帧不续期) —— websockets 库自动回 pong
-- 上行信令: 5=call_hangup 7=audio_interrupted 9=input_transcription 10=output_transcription
-- 下行信令: 2=conn_init_ack 6=force_hangup(随后服务端关 WS)
+Poin-poin penting dari perjanjian ("Parameter Terperinci") resmi:
+- bingkai teks = JSON WsSignal: {"type","live_id","conn_id","seq_id","payload"}; bingkai biner = PCM kosong
+- Frame pertama harus conn_init(1); bingkai audio upstream / audio_interrupted / prompt_operation sebelum tanda terima yang berhasil akan dibuang
+- conn_init_ack(2).success=true dianggap siap; error_code=NOT_READY → Kirim ulang conn_init, **Jangan sambungkan kembali ke WS**
+- Server mengirimkan ping setiap 5 detik, dan akan terputus jika tidak ada pong yang dikembalikan selama sekitar 15 detik (frame data biasa tidak diperbarui) - perpustakaan websockets secara otomatis mengembalikan pong.
+- Sinyal uplink: 5=call_hangup 7=audio_interrupted 9=input_transcription 10=output_transcription
+- Sinyal downlink: 2=conn_init_ack 6=force_hangup (kemudian server mematikan WS)
 
-鉴权: 服务端场景用 Authorization Header(本文件), 浏览器场景才用 client_secret query 参数。
+Otentikasi: Skenario server menggunakan Authorization Header (file ini), dan skenario browser hanya menggunakan parameter kueri client_secret.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ except Exception:
 
 
 def ssl_context() -> ssl.SSLContext:
-    """与 httpx 同源(certifi)的信任库 —— 打包/精简环境下系统 CA 可能不存在。"""
+    """Truststore dengan asal (sertifikasi) yang sama dengan httpx - CA sistem mungkin tidak ada dalam lingkungan paket/ringan."""
     if _CA_FILE:
         try:
             return ssl.create_default_context(cafile=_CA_FILE)
@@ -41,18 +41,18 @@ def ssl_context() -> ssl.SSLContext:
 TYPE_CONN_INIT, TYPE_CONN_INIT_ACK = 1, 2
 TYPE_HANGUP, TYPE_FORCE_HANGUP = 5, 6
 TYPE_INTERRUPT, TYPE_INPUT_TEXT, TYPE_OUTPUT_TEXT = 7, 9, 10
-TYPE_PROMPT_OPERATION = 11        # 参考图切换/清除(R2V 参考生): 换装 / 拿起指定商品 / 换背景
-TYPE_PROMPT_OPERATION_ACK = 12    # 参考图回执: {"prompt_operation_ack": {"success": true}}
-TYPE_PROMPT_OPERATION_ERR = 14    # 参考图错误(成功才走 12)
+TYPE_PROMPT_OPERATION = 11        # Peralihan/penghapusan gambar referensi (siswa referensi R2V): mengganti pakaian/mengambil produk yang ditentukan/mengubah latar belakang
+TYPE_PROMPT_OPERATION_ACK = 12    # Tanda terima gambar referensi: {"prompt_operation_ack": {"success": true}}
+TYPE_PROMPT_OPERATION_ERR = 14    # Kesalahan gambar referensi (buka hanya setelah sukses 12)
 
-# conn_init_ack.error_code 的处理分类
+# Memproses klasifikasi conn_init_ack.error_code
 RETRYABLE_CODES = {"NOT_READY"}
 
 
 def _ws_proxy() -> str | bool | None:
-    """macOS 默认直连 Vidu，其余系统保留 websockets 的自动代理行为。
+    """macOS terhubung langsung ke Vidu secara default, dan sistem lain mempertahankan perilaku proksi otomatis soket web.
 
-    VIDU_WS_PROXY 可设为 direct、system 或代理地址。SOCKS 代理需要 python-socks。
+ VIDU_WS_PROXY dapat diatur ke alamat langsung, sistem atau proxy. Proxy SOCKS memerlukan python-socks.
     """
     value = os.environ.get("VIDU_WS_PROXY", "").strip()
     if value.lower() == "direct":
@@ -79,20 +79,20 @@ class ComponentSignaling:
         self.api_key = api_key
         self.ws = None
         self.seq = 0
-        self.audio_bytes = 0          # 已上行 PCM 字节(诊断: 48B = 1ms 音频)
+        self.audio_bytes = 0          # Byte PCM upstream (diagnostik: audio 48B = 1ms)
         self.last_send = 0.0
         self.last_recv = 0.0
         self.closing = False
-        self.events: asyncio.Queue = asyncio.Queue()   # 下行事件(6/-1/未知类型)给引擎泵
+        self.events: asyncio.Queue = asyncio.Queue()   # Peristiwa ke bawah (6/-1/tipe tidak diketahui) memompa mesin
         self.init_ok = False
         self._ack_evt: asyncio.Event = asyncio.Event()
         self._ack: dict = {}
         self._listener: asyncio.Task | None = None
-        # 断线取证(2026-10-10 "唱歌时打字聊几句就断流"): 记录到底是谁关的、什么码。
-        # 服务端因心跳超时/审核/额度关连接时 close_code/reason 与"对端关闭"能区分开。
+        # Pengumpulan bukti pemutusan (2026-10-10 "Sambil bernyanyi, mengetik, dan mengobrol beberapa kata, alirannya terputus"): Catat siapa yang mematikannya dan kode apa.
+        # Close_code/alasan server dapat dibedakan dari "peer close" karena hubungan batas waktu/audit/batas detak jantung.
         self.close_info: dict = {}
 
-    # ---------- 建连 / 初始化 ----------
+    # ----------Membuat koneksi/inisialisasi ----------
 
     async def connect(self) -> None:
         path = self.ws_path.format(live_id=self.live_id)
@@ -106,13 +106,13 @@ class ComponentSignaling:
         self._listener = asyncio.create_task(self._pump())
 
     async def _pump(self) -> None:
-        """读下行。websockets 新版里对端关闭时 `async for` 是正常结束而非抛错,
-        所以无论怎么退出都要给上层补一个 type=-1 事件, 否则引擎以为会话还活着。"""
+        """Baca baris berikutnya. Di versi baru websockets, saat peer ditutup, `async for` berakhir secara normal alih-alih menimbulkan kesalahan.
+ Oleh karena itu, tidak peduli bagaimana Anda keluar, Anda harus menambahkan acara type=-1 ke lapisan atas, jika tidak, mesin akan menganggap sesi tersebut masih hidup."""
         try:
             async for raw in self.ws:
                 self.last_recv = time.time()
                 if not isinstance(raw, str):
-                    continue          # 服务端理论上不下发二进制; 收到也忽略
+                    continue          # Secara teoritis, server tidak mengirimkan biner; itu mengabaikannya bahkan jika mereka diterima.
                 try:
                     msg = json.loads(raw)
                 except Exception:
@@ -137,13 +137,13 @@ class ComponentSignaling:
         except Exception as e:
             self.close_info = {"who": "error", "error": f"{type(e).__name__}: {str(e)[:120]}"}
         if not self.closing:
-            self.close_info.setdefault("who", "peer_eof")   # async-for 正常结束 = 对端关的
+            self.close_info.setdefault("who", "peer_eof")   # async-for berakhir secara normal = peer ditutup
             await self.events.put({"type": -1, "payload": {"event": "ws_closed",
                                                            "close": dict(self.close_info)}})
 
     async def conn_init(self, retries: int = 15, interval: float = 2.0) -> bool:
-        """发 conn_init 直到成功回执。NOT_READY 正常重试(不重连);
-        LIVE_ENDED / LIVE_CONN_INIT_FAILED 抛 RuntimeError(需要重新创建会话)。"""
+        """Kirim conn_init hingga tanda terima berhasil. NOT_READY Coba lagi secara normal (tidak ada koneksi ulang);
+ LIVE_ENDED / LIVE_CONN_INIT_FAILED menampilkan RuntimeError (perlu membuat ulang sesi)."""
         last_code = ""
         for attempt in range(1, retries + 1):
             if self.closing or self.ws is None:
@@ -162,14 +162,14 @@ class ComponentSignaling:
             last_code = ack.get("error_code") or "unknown"
             if last_code not in RETRYABLE_CODES:
                 raise RuntimeError(
-                    f"conn_init 失败: {last_code} {ack.get('error_msg') or ''}".strip())
-        raise RuntimeError(f"conn_init 多次未就绪(最后一次: {last_code})")
+                    f"koneksi_init gagal: {last_code} {ack.get('error_msg') or ''}".strip())
+        raise RuntimeError(f"conn_init belum siap beberapa kali (terakhir kali: {last_code})")
 
-    # ---------- 上行 ----------
+    # ---------- Ke atas ----------
 
     async def _send(self, t: int, payload: dict) -> None:
         if self.ws is None:
-            raise RuntimeError("WS 未连接")
+            raise RuntimeError("WS tidak terhubung")
         self.seq += 1
         self.last_send = time.time()
         await self.ws.send(json.dumps(envelope(t, self.live_id, payload, self.conn_id, self.seq),
@@ -190,11 +190,11 @@ class ComponentSignaling:
 
     async def prompt_operation(self, images: list[dict] | None = None,
                                op_type: str = "switch") -> None:
-        """参考图操作(type11 prompt_operation): switch=挂上参考图 / remove=清除。
+        """Operasi gambar referensi (operasi_prompt type11): switch=tutup gambar referensi / hapus=hapus.
 
-        服务端行为(2026-10-17 实测): **成功不回 ack**(数秒内画面自己变), 失败才回 type=14;
-        **不去重** → 别"没回执就重发"。images 每项: {image_uri, image_id, kind?, user_text?},
-        单次 1~3 张; kind ∈ object(手持物) / garment(换装, 实测**不传更稳**) / background(换背景)。"""
+ Perilaku server (pengujian sebenarnya pada 17-10-2026): **Tidak ada ack yang akan dikembalikan jika berhasil** (layar akan berubah dalam beberapa detik), dan hanya ack yang akan dikembalikan jika gagal. ketik=14;
+ **Jangan kirim ulang** → Jangan "mengirim ulang tanpa pemberitahuan". item gambar: {image_uri, image_id, kind?, user_text?},
+ 1~3 foto sekaligus; jenis ∈ objek (benda genggam) / pakaian (pakaian ganti, pengukuran sebenarnya **tidak mentransmisikan lebih stabil**) / latar belakang (perubahan latar belakang)."""
         payload: dict = {"op_type": op_type or "switch"}
         if images:
             payload["images"] = images
@@ -204,14 +204,14 @@ class ComponentSignaling:
         await self._send(TYPE_HANGUP, {"hangup": {"hangup_reason": reason}})
 
     async def send_audio(self, data: bytes) -> None:
-        """裸 PCM 二进制帧(s16le / 24kHz / mono)。调用方负责按实时节奏喂。"""
+        """Bingkai biner PCM telanjang (s16le/24kHz/mono). Penelepon bertanggung jawab untuk memberi makan dengan kecepatan waktu nyata."""
         if self.ws is None:
-            raise RuntimeError("WS 未连接")
+            raise RuntimeError("WS tidak terhubung")
         self.last_send = time.time()
         self.audio_bytes += len(data)
         await self.ws.send(data)
 
-    # ---------- 关闭 ----------
+    # ---------- Tutup ----------
 
     async def close(self) -> None:
         self.closing = True

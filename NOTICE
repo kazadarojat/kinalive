@@ -1,20 +1,21 @@
-赛博小雅直播版（组件版数字人）
-Copyright (C) 2026 天工开帧 / AI少女宇宙计划组
+Saibo Xiaoya Live Edition (Avatar Digital Komponen)
+Copyright (C) 2026 Tiangong Kaizhen / AI Girl Universe Project Group
 
-本仓库的**源代码**以 GNU Affero General Public License v3.0（见 LICENSE）授权。
+**Kode sumber** repositori ini dilisensikan di bawah GNU Affero General Public License v3.0 (lihat LICENSE).
 
-以下内容**不在** AGPL-3.0 的授权范围内，版权归作者所有，未经书面许可不得用于商业用途、
-不得二次分发：
+Materi berikut **tidak** tercakup dalam lisensi AGPL-3.0 dan hak ciptanya dimiliki oleh penulis;
+tanpa izin tertulis tidak boleh digunakan untuk tujuan komersial maupun didistribusikan ulang:
 
-  1. 人物形象素材（图片、视频、形象模型及其衍生素材）
-  2. 克隆音色的参考音频、参考文本、音色模型
-  3. 人设提示词、文案、歌单、动作库内容
-  4. 项目名称「赛博小雅」、Logo 及相关标识
+  1. Aset karakter (gambar, video, model karakter, dan turunannya)
+  2. Audio referensi, teks referensi, dan model suara kloning
+  3. Prompt persona, naskah, daftar lagu, dan isi pustaka gerakan
+  4. Nama proyek "Saibo Xiaoya", logo, dan tanda identitas terkait
 
-关于名称与标识：本项目名称与标识用于指代本项目的官方发布。任何第三方不得以本项目
-名义发布、售卖或推广其修改版本，也不得暗示与本项目存在官方关联。
+Tentang nama dan tanda identitas: nama dan logo proyek digunakan untuk merujuk rilis resmi proyek ini.
+Pihak ketiga tidak boleh merilis, menjual, atau mempromosikan versi modifikasinya atas nama proyek ini,
+dan tidak boleh menyiratkan adanya hubungan resmi dengan proyek ini.
 
-第三方组件（FastAPI、httpx、uvicorn、websockets 等）遵循其各自的许可证，详见
-requirements.txt 与各依赖仓库。
+Komponen pihak ketiga (FastAPI, httpx, uvicorn, websockets, dll.) mengikuti lisensi masing-masing;
+lihat requirements.txt dan repositori dependensi terkait.
 
-官方唯一发布渠道：https://github.com/cyber-xiaoya/cyber-xiaoya-live
+Satu-satunya kanal rilis resmi: https://github.com/cyber-xiaoya/cyber-xiaoya-live

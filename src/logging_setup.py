@@ -1,22 +1,22 @@
-"""桥的日志落盘: 把 stdout/stderr 同时写进 logs/bridge.log(轮转)。
+"""Penempatan log jembatan: Tulis stdout/stderr ke logs/bridge.log secara bersamaan (rotasi).
 
-## 为什么要有这个文件(2026-10-10)
-一键启动脚本用 `Start-Process -WindowStyle Minimized` 拉起桥 —— 输出全在那个**最小化的
-控制台窗口**里。一旦出现"唱歌时聊几句就断流"这类事故, 事后没有任何东西可查: 用户只能
-看到面板上一行短消息, 我看不到完整堆栈、也看不到"到底是谁关的连接"。
-于是: 所有 print / traceback 同时落盘, 用 `tools/watch-bridge-log.ps1` 直接跟屏幕看,
-事故现场可以整段贴回来。
+## Mengapa kita membutuhkan file ini (10-10-2026)
+Skrip startup sekali klik menggunakan `Start-Process -WindowStyle Minimized` untuk menarik jembatan - semua output dalam bentuk yang diperkecil
+Di jendela konsol**. Ketika insiden seperti "aliran terputus setelah mengobrol beberapa kata sambil bernyanyi" terjadi, tidak ada yang perlu diperiksa setelahnya: pengguna hanya dapat
+Ketika saya melihat sederet pesan singkat di panel, saya tidak dapat melihat tumpukan lengkapnya, saya juga tidak dapat melihat "siapa yang menghubungkan koneksi?"
+Jadi: semua pencetakan/traceback ditulis ke disk secara bersamaan, gunakan `tools/watch-bridge-log.ps1` untuk menonton langsung di layar.
+Seluruh lokasi kecelakaan dapat diposting kembali.
 
-## 用法
-    from . import logging_setup
-    logging_setup.attach()          # 幂等, 可重复调用
-日志: <项目根>/logs/bridge.log, 超过 4MB 轮转, 保留 4 份(bridge.log.1 … .4)。
+## Penggunaan
+ dari .import logging_setup
+ logging_setup.attach() # Idempotent, dapat dipanggil berulang kali
+Log: <project root>/logs/bridge.log, lebih dari 4MB diputar, 4 salinan disimpan (bridge.log.1 ... .4).
 
-## 2026-10-13 修复: stdout/stderr 共享一个 Sink
-原来 stdout/stderr 两个 _Tee **各自**开句柄、各自计数、各自轮转同一个文件:
-① 两份计数叠加, 实测 bridge.log 长到 10MB 才轮(上限 4MB);
-② 一方轮转(改名)后, 另一方还攥着旧句柄继续往已改名文件里写。
-现在 _Sink 唯一持有句柄/计数/轮转, 两个 _Tee 共享它。
+## 13-10-2026 Diperbaiki: stdout/stderr berbagi Sink
+Ternyata dua _Tee stdout/stderr **each** membuka pegangan, masing-masing menghitung, dan masing-masing memutar file yang sama:
+① Kedua hitungan tersebut ditumpangkan, dan panjang bridge.log yang diukur sebenarnya mencapai 10MB (batas atas adalah 4MB);
+② Setelah salah satu pihak merotasi (mengganti nama), pihak lain masih memegang pegangan lama dan terus menulis ke file yang diubah namanya.
+Sekarang _Sink hanya memegang pegangan/hitungan/rotasi, kedua _Tee membagikannya.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ _attached = False
 
 
 class _Sink:
-    """唯一持有日志文件句柄 + 大小计数 + 轮转(stdout/stderr 共享)。"""
+    """Secara unik menyimpan pegangan file log + jumlah ukuran + rotasi (stdout/stderr dibagikan)."""
 
     def __init__(self, path: pathlib.Path):
         self._path = path
@@ -95,13 +95,13 @@ class _Sink:
 
 
 class _Tee(io.TextIOBase):
-    """把写入同时送到原控制台 + 共享日志 Sink(带轮转)。"""
+    """Kirim penulisan ke konsol asli + log bersama Sink (dengan rotasi) secara bersamaan."""
 
     def __init__(self, original, sink: _Sink):
         self._original = original
         self._sink = sink
 
-    # ---- io 接口 ----
+    # ---- antarmuka io ----
     def write(self, s: str) -> int:  # type: ignore[override]
         try:
             self._original.write(s)
@@ -134,15 +134,15 @@ class _Tee(io.TextIOBase):
 
 
 def attach(path: pathlib.Path | None = None) -> pathlib.Path | None:
-    """挂上日志落盘(幂等)。返回日志文件路径; 失败返回 None(不影响主流程)。"""
+    """Tutup log dan letakkan ke disk (idempoten). Mengembalikan jalur file log; mengembalikan Tidak Ada jika gagal (tidak mempengaruhi proses utama)."""
     global _attached
     if _attached:
         return LOG_DIR / LOG_NAME
     p = path or (LOG_DIR / LOG_NAME)
     try:
-        banner = (f"\n{'=' * 70}\n[log] 进程启动 {time.strftime('%Y-%m-%d %H:%M:%S')} "
+        banner = (f"\n{'=' * 70}\n[log] memulai proses {time.strftime('%Y-%m-%d %H:%M:%S')} "
                   f"pid={os.getpid()} cwd={os.getcwd()}\n{'=' * 70}\n")
-        sink = _Sink(p)                       # stdout/stderr 共享同一份句柄/计数/轮转
+        sink = _Sink(p)                       # stdout/stderr berbagi pegangan/hitungan/rotasi yang sama
         sys.stdout = _Tee(sys.stdout, sink)   # type: ignore[assignment]
         sys.stderr = _Tee(sys.stderr, sink)   # type: ignore[assignment]
         sys.stdout.write(banner)

@@ -1,15 +1,15 @@
-"""人设库：`personas/<id>.json` 一组文件 = 多套人设，设置里切换。
+"""Pustaka persona: `personas/<id>.json` Satu set file = beberapa set persona, alihkan pengaturan.
 
-为什么单独存文件（2026-10-29 用户要求）：
-  · 一个 config.json 里塞不下多套人设；换人设不该覆盖旧的那套
-  · json 文件能进 git、能备份、能直接手改，也能并行建设好几个角色
+Mengapa menyimpan file secara terpisah (permintaan pengguna 29-10-2026):
+ · Satu config.json tidak dapat memuat beberapa set karakter; mengubah karakter tidak boleh menimpa yang lama
+ · File json dapat dimasukkan ke git, dicadangkan, langsung dimodifikasi secara manual, dan beberapa karakter dapat dibuat secara paralel
 
-生效优先级（见 `llm.py::system_prompt`）：
-  1. `config.json → llm.persona` 指向的人设文件（存在就用它）
-  2. 否则退回 `config.json → llm.system_prompt`（老行为，兼容）
+Prioritas efektif (lihat `llm.py::system_prompt`):
+ 1. `config.json → llm.persona` menunjuk ke file persona (gunakan jika ada)
+ 2. Jika tidak, kembalilah ke `config.json → llm.system_prompt` (perilaku lama, kompatibel)
 
-文件结构：
-  { "id", "name", "tagline", "voice", "avatar_note", "system_prompt", "updated" }
+Struktur file:
+ { "id", "nama", "tagline", "suara", "avatar_note", "system_prompt", "diperbarui" }
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def ensure_dir() -> pathlib.Path:
 
 
 def load_all() -> list[dict]:
-    """读取全部人设（按文件名排序）。坏文件跳过，不炸。"""
+    """Baca semua persona (diurutkan berdasarkan nama file). File buruk dilewati dan tidak diledakkan."""
     out: list[dict] = []
     if not DIR.is_dir():
         return out
@@ -72,13 +72,13 @@ def get(pid: str) -> dict | None:
 
 
 def save(pid: str, data: dict) -> dict:
-    """新建/覆盖一套人设。id 只允许小写字母数字下划线横线。"""
+    """Membuat/menimpa sekumpulan karakter. Id hanya mengizinkan huruf kecil, angka, garis bawah, dan garis."""
     pid = str(pid or "").strip().lower()
     if not _ID_RE.match(pid):
-        raise ValueError("人设 id 只能用 a-z 0-9 _ - （1~32 位）")
+        raise ValueError("ID karakter hanya dapat menggunakan a-z 0-9 _ - (1~32 digit)")
     prompt = str(data.get("system_prompt") or "").strip()
     if not prompt:
-        raise ValueError("system_prompt 不能为空")
+        raise ValueError("system_prompt tidak boleh kosong")
     ensure_dir()
     d = {
         "id": pid,
@@ -102,11 +102,11 @@ def delete(pid: str) -> bool:
 
 
 def _llm_section(conf: dict | None) -> dict:
-    """兼容两种入参: 完整的 config(有 llm 段) 或直接就是 llm 段。
+    """Kompatibel dengan dua jenis parameter masukan: konfigurasi lengkap (dengan bagian llm) atau bagian llm langsung.
 
-    ⚠ 2026-10-29 踩坑: `LLMClient.conf()` 返回的是 **llm 段本身**，
-    早期版本这里只认 `conf["llm"]["persona"]` → 永远取不到 → 人设形同虚设，
-    她一直用 config.llm.system_prompt(小雅)。
+ ⚠ Kesalahan 29-10-2026: `LLMClient.conf()` mengembalikan **segmen llm itu sendiri**,
+ Di versi awal, hanya `conf["llm"]["persona"]` yang dikenali di sini → tidak akan pernah bisa diperoleh → persona hanya ada di nama saja.
+ Dia selalu menggunakan config.llm.system_prompt( Kina ).
     """
     if isinstance(conf, dict):
         inner = conf.get("llm")
@@ -121,7 +121,7 @@ def active_id(conf: dict) -> str:
 
 
 def active_prompt(conf: dict) -> str | None:
-    """当前人设的 system_prompt；没配人设或文件不存在 → None（调用方退回旧字段）。"""
+    """system_prompt dari karakter saat ini; tidak ada karakter atau file tidak ada → Tidak ada (pemanggil mengembalikan kolom lama)."""
     pid = active_id(conf)
     if not pid:
         return None
@@ -133,7 +133,7 @@ def active_prompt(conf: dict) -> str | None:
 
 
 def brief(d: dict) -> dict:
-    """给接口/页面用的精简信息（不含整段 prompt）。"""
+    """Informasi ringkas untuk antarmuka/halaman (tidak termasuk keseluruhan prompt)."""
     return {
         "id": d.get("id"),
         "name": d.get("name"),

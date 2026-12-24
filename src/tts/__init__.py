@@ -1,11 +1,11 @@
-"""TTS 子包: omnivoice(本机引擎直连) / say(macOS 系统音色) / audio(统一 PCM 工具)。
+"""Sub-paket TTS: omnivoice (koneksi langsung ke mesin lokal) / say (suara sistem macOS) / audio (alat PCM terpadu).
 
-本包**不经过** D:\\speech-to-speech 的语音桥 —— 组件版数字人有自己的 TTS 状态
-(音色预设独立热切), 与弹幕朗读等消费方互不影响; 底层共享 WSL2 的 OmniVoice 引擎。
+Paket ini **tidak melewati** jembatan ucapan D:\\speech-to-speech - versi komponen avatar digital memiliki status TTS sendiri
+(Preset nada bersifat independen dan bersemangat), dan tidak saling mempengaruhi dengan konsumen seperti pembacaan komentar live; lapisan bawah berbagi mesin OmniVoice WSL2.
 
-provider 选择(config.json → tts.provider):
-    ""/"omnivoice"  → OmniVoice(WSL2/CUDA, 原默认行为, Windows 用户不受影响)
-    "say"/"macos"   → macOS 自带 say(无需 GPU, 离线; 适合 Apple Silicon)
+pilihan penyedia (config.json → tts.provider):
+ ""/"omnivoice" → OmniVoice (WSL2/CUDA, perilaku default asli, pengguna Windows tidak terpengaruh)
+ "say"/"macos" → macOS hadir dengan say (tidak memerlukan GPU, offline; cocok untuk Apple Silicon)
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def provider_name(cfg: dict) -> str:
 
 
 def build(cfg: dict):
-    """按 config tts.provider 造一个 TTS 实例(engine / koubo 共用)。"""
+    """Tekan config tts.provider untuk membuat instance TTS (dibagikan oleh mesin / koubo)."""
     cfg = cfg or {}
     name = provider_name(cfg)
     if name == "say":
@@ -48,12 +48,12 @@ def build(cfg: dict):
         from .omnivoice import OmniVoiceTTS
         tts = OmniVoiceTTS(cfg.get("omnivoice_base") or "",
                            cfg.get("omnivoice_timeout_sec") or 120)
-    tts.provider = name      # 热切 provider 时用它判断要不要重建实例
+    tts.provider = name      # Gunakan ini untuk menentukan apakah akan membangun kembali instance ketika ingin menyediakannya kepada penyedia
     return tts
 
 
 def voices(cfg: dict) -> dict:
-    """当前 provider 的音色预设表。"""
+    """Daftar preset nada penyedia saat ini."""
     cfg = cfg or {}
     name = provider_name(cfg)
     if name == "say":
@@ -87,7 +87,7 @@ def voices(cfg: dict) -> dict:
         return out
     if name == "mlx":
         from .mlx import BUILTIN_VOICES, scan_voices
-        out = {k: dict(v) for k, v in BUILTIN_VOICES.items()}   # 默认音色(无参考音频)始终可选
+        out = {k: dict(v) for k, v in BUILTIN_VOICES.items()}   # Patch default (tidak ada audio referensi) selalu dapat dipilih
         out.update(scan_voices(cfg.get("voices_dir") or ""))
         return out
     from .omnivoice import scan_voices

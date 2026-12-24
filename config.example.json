@@ -1,82 +1,79 @@
 {
-  "_说明": "复制成 config.json 后填入你自己的密钥。config.json 已在 .gitignore 里，不会被提交。",
+  "_catatan": "Salin menjadi config.json lalu isi kunci milikmu. config.json sudah ada di .gitignore dan tidak akan ikut di-commit.",
   "vidu": {
-    "api_key": "vda_<在这里填你的Vidu密钥>",
-    "api_keys": []
+    "api_key": "vda_<isi kunci Vidu di sini>",
+    "api_keys": [],
+    "host": "api.vidu.cn"
   },
-  "_形象说明": "avatar_id 与 image_uri 二选一, 引擎里 image_uri 优先。avatar_id 要自己传图创建(舞台页 ⚙ 设置 → 资产库), 平台没有公共默认形象; image_uri 可填公网图片地址或 ssupload 短链",
+  "_catatan_avatar": "Pilih salah satu: avatar_id atau image_uri; engine memprioritaskan image_uri. avatar_id dibuat dari gambar yang kamu unggah (halaman panggung > Pengaturan > Aset). Platform tidak menyediakan avatar bawaan; image_uri bisa berupa URL publik atau tautan pendek ssupload.",
   "avatar": {
     "avatar_id": "",
     "image_uri": ""
   },
   "rtc": {
     "mode": "managed",
+    "managed_provider": "",
+    "managed_recording": false,
     "artc": {
-      "app_key": "<在这里填ARTC app_key>"
+      "app_id": "",
+      "app_key": "<isi ARTC app_key di sini>"
     },
     "trtc": {
       "sdk_app_id": "",
-      "secret_key": "<在这里填TRTC secret_key>"
+      "secret_key": "<isi TRTC secret_key di sini>"
     }
   },
   "llm": {
-    "provider": "deepseek",
-    "model": "deepseek-flash",
-    "base_url": "https://api.deepseek.com",
+    "provider": "ollama",
+    "model": "qwen2.5:3b",
+    "base_url": "http://127.0.0.1:11434/v1",
     "key_file": "key.txt",
-    "system_prompt": "你是小雅，二十出头的女孩，说话自然口语化，回应简短。",
+    "system_prompt": "Kamu Kina, host digital Kinalive. Bicara bahasa Indonesia santai, kalimat pendek, ramah, jangan bilang kamu AI.",
     "history_turns": 15,
     "max_tokens": 600,
-    "fallback_models": [
-      "deepseek-v4-pro"
-    ]
+    "fallback_models": [],
+    "persona": "kina"
   },
   "tts": {
-    "_provider说明": "留空/omnivoice = WSL2+GPU 的 OmniVoice；say = macOS 自带 say（离线但机械）；edge = 微软在线（免费，自然度上限低）；siliconflow = CosyVoice2（最自然，可克隆音色，按量付费，需在 cloud.siliconflow.cn 申请 sk- 开头的 key 填 sf_api_key）",
-    "provider": "",
-    "voice": "",
+    "_catatan_provider": "kosong/omnivoice = OmniVoice WSL2+GPU; say = suara bawaan macOS (offline, terdengar mekanis); edge = online Microsoft (gratis, kualitas natural terbatas); siliconflow = CosyVoice2 (paling natural, bisa kloning suara, berbayar sesuai pemakaian, minta kunci sf_api_key di cloud.siliconflow.cn).",
+    "provider": "edge",
+    "voice": "kina_ceria",
     "say_voice": "Tingting",
-    "edge_voice": "zh-CN-XiaoxiaoNeural",
+    "edge_voice": "id-ID-GadisNeural",
     "edge_rate": "+0%",
     "edge_pitch": "+0Hz",
     "sf_api_key": "",
     "sf_voice": "FunAudioLLM/CosyVoice2-0.5B:bella",
     "sf_speed": 1.0,
     "sf_gain": 0.0,
-    "_mlx说明": "provider=mlx 时本机跑 OmniVoice(需 pip install mlx-audio); mlx_num_steps 扩散步数: 官方32最稳, 24=质量/延迟平衡, 8以下语音会有破碎感; 音色来自 voices 子目录的 mlx.json(参考音频+文本)",
+    "_catatan_mlx": "Jika provider=mlx, OmniVoice berjalan lokal di Apple Silicon (perlu pip install mlx-audio). mlx_num_steps: 32 paling stabil, 24 seimbang kualitas/latensi, di bawah 8 suara bisa pecah. Suara diambil dari voices/<nama>/mlx.json (audio referensi + teks).",
     "mlx_model": "mlx-community/OmniVoice-bfloat16",
     "mlx_num_steps": 24,
     "mlx_ref_audio": "",
     "mlx_ref_text": "",
     "song_dirs": [],
-    "song_files": []
+    "song_files": [],
+    "voices_dir": "voices"
   },
   "danmaku": {
     "mode": null,
     "drop_words": [
-      "倒立",
-      "翻跟斗",
-      "空翻",
-      "后空翻",
-      "前空翻",
-      "翻跟头",
-      "侧手翻",
-      "前滚翻",
-      "下腰",
-      "一字马",
-      "劈叉",
-      "国旗",
-      "国徽",
-      "党旗",
-      "党徽",
-      "军旗",
-      "军徽",
-      "天安门",
-      "人民大会堂",
-      "主席",
-      "总书记",
-      "政治局",
-      "政治"
+      "berdiri",
+      "berjalan",
+      "salto",
+      "jungkir balik",
+      "kayang",
+      "meroda",
+      "splits",
+      "bendera",
+      "lambang negara",
+      "lambang partai",
+      "partai",
+      "politik",
+      "presiden",
+      "menteri",
+      "dpr",
+      "pemilu"
     ],
     "answer_gap_ms": null,
     "answer_max_wait_ms": null,
@@ -91,11 +88,11 @@
       "vip_nick": true
     },
     "speech_block_words": [
-      "烟",
-      "香烟",
-      "抽烟",
-      "吸烟",
-      "点烟"
+      "rokok",
+      "merokok",
+      "menghisap rokok",
+      "vape",
+      "asap"
     ]
   },
   "action": {
@@ -126,7 +123,7 @@
     "enabled": true,
     "threshold_diamond": 99,
     "cooldown_s": 30,
-    "template": "拿出一个\"{item}\"玩具，对着镜头展示并用脸颊贴贴"
+    "template": "Keluarkan sebuah mainan \"{item}\", tunjukkan ke kamera, lalu tempelkan ke pipi dengan gemas"
   },
   "patrons": {
     "enabled": true,

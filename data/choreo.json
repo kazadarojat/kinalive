@@ -6,32 +6,32 @@
   "groups": [
     {
       "id": "g1",
-      "name": "招牌小动作",
+      "name": "Gerakan andalan",
       "steps": [
         {
-          "cmd": "双马尾",
+          "cmd": "Rambut kuncir dua",
           "gap_s": null
         },
         {
-          "cmd": "凑近看弹幕",
+          "cmd": "Mendekat ke kamera melihat komentar",
           "gap_s": null
         },
         {
-          "cmd": "歪头笑",
+          "cmd": "Tersenyum sambil memiringkan kepala",
           "gap_s": null
         }
       ]
     },
     {
       "id": "g2",
-      "name": "害羞三连",
+      "name": "Tiga gerakan malu",
       "steps": [
         {
-          "cmd": "对镜头比心",
+          "cmd": "Membuat hati ke arah kamera",
           "gap_s": null
         },
         {
-          "cmd": "戳脸颊卖萌",
+          "cmd": "Mencubit pipi dengan gemas",
           "gap_s": null
         }
       ]

@@ -1,7 +1,7 @@
-r"""启动器: 起 uvicorn(默认 127.0.0.1:8795) + 自动开浏览器。
+"""Peluncur: jalankan uvicorn (default 127.0.0.1:8795) + buka browser otomatis.
 
-用法(见根目录 启动-组件版DEV.cmd, 在项目根目录):
-  .venv\Scripts\python.exe -m src.main [--port 8795] [--host 127.0.0.1] [--no-browser]
+Pemakaian (dari root proyek):
+  .venv\\Scripts\\python.exe -m src.main [--port 8795] [--host 127.0.0.1] [--no-browser]
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import webbrowser
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Vidu S2 组件版数字人 · 桥")
+    ap = argparse.ArgumentParser(description="Kinalive · Bridge Host Digital Vidu S2")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--no-browser", action="store_true")

@@ -1,6 +1,6 @@
-# 点播音频目录
+# Folder audio permintaan
 
-把想让她直接开口的音频文件放这里(wav / mp3 / flac / ogg / m4a / aac / opus / webm),
-舞台页左下角「📁 点播音频」选择即播; 也可以用「⬆」按钮从浏览器直接上传到本目录。
+Letakkan berkas audio yang ingin diputar langsung di sini (wav / mp3 / flac / ogg / m4a / aac / opus / webm).
+Di halaman panggung, buka panel "Putar audio" di kiri bawah lalu pilih berkas untuk diputar; tombol unggah juga bisa dipakai untuk mengirim berkas dari browser ke folder ini.
 
-任何格式都会被 ffmpeg 统一转成 PCM s16le / 24kHz / 单声道 再喂给 Vidu。
+Semua format akan diubah ffmpeg menjadi PCM s16le / 24 kHz / mono sebelum dikirim ke Vidu.

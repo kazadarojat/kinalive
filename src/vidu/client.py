@@ -1,15 +1,15 @@
-"""Vidu 组件版(s_avatar/component) HTTP 客户端 —— 全异步(httpx.AsyncClient)。
+"""Klien HTTP versi komponen Vidu (s_avatar/component) - sepenuhnya asinkron (httpx.AsyncClient).
 
-端点(来自官方文档《详细参数》+ 实时版项目实测的端点表):
-- POST /live/s_avatar/component              创建组件版会话(核心入口)
-- GET  /live/v1/lives/{live_id}              查询直播状态
-- GET  /live/v1/lives/{live_id}/recording    查询录播(managed_rtc.enable_recording=true 时)
-- POST /tools/v2/files/uploads               三步式上传第 1 步(拿 put_url)
-- PUT  {put_url}                             三步式上传第 2 步(直传对象存储, 不带鉴权头)
-- PUT  /tools/v2/files/uploads/{id}/finish   三步式上传第 3 步(etag → ssupload 短链)
-- /live/v1/action-libraries(+/{id}/actions)  动作库管理
+Titik akhir (dari dokumen resmi "Parameter Terperinci" + tabel titik akhir yang diukur dengan versi proyek waktu nyata):
+- POST /live/s_avatar/component membuat sesi versi komponen (entri inti)
+- DAPATKAN /live/v1/lives/{live_id} Periksa status siaran langsung
+- DAPATKAN /live/v1/lives/{live_id}/recording Rekaman kueri (ketika berhasil_rtc.enable_recording=true)
+- POST /tools/v2/files/uploads Upload tiga langkah langkah 1 (dapatkan put_url)
+- PUT {put_url} unggahan tiga langkah langkah 2 (penyimpanan objek langsung, tanpa header otentikasi)
+- PUT /tools/v2/files/uploads/{id}/finish Upload tiga langkah langkah 3 (etag → ssupload tautan pendek)
+- /live/v1/action-libraries(+/{id}/actions) manajemen perpustakaan tindakan
 
-鉴权: Authorization: Token vda_xxx(除第 2 步 PUT 外都要)。
+Otentikasi: Otorisasi: Token vda_xxx (diperlukan kecuali PUT pada langkah 2).
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ async def close() -> None:
 
 async def _check(r: httpx.Response) -> dict:
     if r.status_code >= 400:
-        # 保留响应体: 400 的 {"code":..., "message":...} 才看得懂被谁拒了
+        # Pertahankan isi respons: 400 {"code":..., "message":...} sehingga Anda dapat memahami siapa yang telah ditolak.
         raise RuntimeError(f"Vidu HTTP {r.status_code}: {r.text[:500]}")
     return r.json()
 
@@ -81,7 +81,7 @@ async def get_recording(live_id: str, timeout: float = 15) -> dict:
 
 
 async def list_lives(page: int = 0, size: int = 20, timeout: float = 8) -> dict:
-    """账号下的历史会话清单(含组件版场次): live_id/status/时间等。"""
+    """Daftar sesi historis di bawah akun (termasuk sesi versi komponen): live_id/status/time, dll."""
     r = await _http().get(_url("/live/v1/lives"), headers=_headers(),
                           params={"pager.page": page, "pager.pagesz": size},
                           timeout=timeout)
@@ -94,7 +94,7 @@ async def credits(timeout: float = 8) -> dict:
     return await _check(r)
 
 
-# ---------- 三步式上传(图片 → ssupload 短链, 建会话 image_uri 用) ----------
+# ---------- Unggah tiga langkah (gambar → ssupload tautan pendek, digunakan untuk membuat sesi image_uri) ----------
 
 async def upload_bytes(content: bytes, content_type: str) -> str:
     sess = await _check(await _http().post(_url("/tools/v2/files/uploads"),
@@ -106,7 +106,7 @@ async def upload_bytes(content: bytes, content_type: str) -> str:
     r.raise_for_status()
     etag = r.headers.get("etag", "").strip('"')
     if not etag:
-        raise RuntimeError("PUT 成功但响应无 etag")
+        raise RuntimeError("PUT berhasil tetapi tidak ada tanggapan etag")
     fin = await _http().put(_url(f"/tools/v2/files/uploads/{fid}/finish"),
                             headers=_headers(), json={"etag": etag}, timeout=60)
     if fin.status_code >= 400:
@@ -127,7 +127,7 @@ def b64_data_uri(data: bytes, mime: str) -> str:
     return f"data:{mime};base64," + base64.b64encode(data).decode()
 
 
-# ---------- 形象资产库(实时版同款端点 /live/v1/avatars) ----------
+# ---------- Pustaka aset gambar (versi real-time dari titik akhir yang sama /live/v1/avatar) ----------
 
 async def list_avatars(page: int = 0, size: int = 100, timeout: float = 8) -> dict:
     r = await _http().get(_url("/live/v1/avatars"), headers=_headers(),
@@ -137,7 +137,7 @@ async def list_avatars(page: int = 0, size: int = 100, timeout: float = 8) -> di
 
 
 async def create_avatar(image_uri: str, name: str = "", timeout: float = 300) -> dict:
-    """图片(ssupload 短链) → 数字人资产。S2: 任意单人图即可; 图片建的资产平台 90 天后自动删。"""
+    """Gambar (tautan pendek ssupload) → Aset avatar digital. S2: Gambar satu orang saja sudah cukup; platform aset yang dibuat dengan gambar tersebut akan dihapus secara otomatis setelah 90 hari."""
     body: dict = {"image_uri": image_uri}
     if name:
         body["name"] = name
@@ -152,7 +152,7 @@ async def delete_avatar(avatar_id: str, timeout: float = 30) -> dict:
     return await _check(r)
 
 
-# ---------- 动作库(建会话 action.library_id 引用) ----------
+# ---------- Pustaka tindakan (buat sesi referensi action.library_id) ----------
 
 async def list_action_libraries(page: int = 0, size: int = 100) -> dict:
     r = await _http().get(_url("/live/v1/action-libraries"), headers=_headers(),
@@ -183,7 +183,7 @@ async def list_actions(lib_id: str, page: int = 0, size: int = 100) -> dict:
 
 
 async def create_action(lib_id: str, name: str, description: str) -> dict:
-    """加动作: name 1..20 字, description 5..500 字(服务端会先改写再入库, 数秒耗时)。"""
+    """Tambahkan tindakan: nama 1..20 kata, deskripsi 5..500 kata (server akan menulis ulang terlebih dahulu dan kemudian menyimpannya dalam database, yang akan memakan waktu beberapa detik)."""
     r = await _http().post(_url(f"/live/v1/action-libraries/{lib_id}/actions"),
                            headers=_headers(),
                            json={"name": name, "description": description}, timeout=120)

@@ -1,15 +1,15 @@
-"""edge-tts(微软在线神经音色)适配 —— 免费高质感中文女声, 不需要任何 Key。
+"""adaptasi edge-tts (nada saraf online Microsoft) - suara wanita China gratis berkualitas tinggi, tidak memerlukan Kunci.
 
-定位: macOS say 音色机械、OmniVoice 又必须有 NVIDIA 显卡; edge-tts 用微软
-Edge"朗读"的在线接口, 音色接近真人(晓晓/晓伊等), 延迟 ~0.5~1.5s, 纯 Python。
-代价: **依赖网络且是非官方接口**, 可能被限流或失效 —— 直播生产环境建议
-优先考虑远端 OmniVoice(可克隆音色), edge-tts 作为零成本起步方案。
+Penentuan posisi: macOS menyatakan mesin suara, OmniVoice dan harus memiliki kartu grafis NVIDIA; edge-tts menggunakan Microsoft
+Antarmuka "membaca" online Edge, timbrenya mirip dengan orang sungguhan (Xiaoxiao / Xiaoyi, dll.), penundaannya ~0,5~1,5 detik, Python murni.
+Harga: **Tergantung pada jaringan dan merupakan antarmuka tidak resmi**, mungkin terbatas atau tidak valid - rekomendasi lingkungan produksi siaran langsung
+Prioritas diberikan pada OmniVoice jarak jauh (suara yang dapat dikloning), edge-tts sebagai solusi awal tanpa biaya.
 
-依赖: uv pip install edge-tts  (首次缺失时 synth_pcm 会抛出带安装命令的报错)
+Ketergantungan: uv pip install edge-tts (synth_pcm akan menimbulkan kesalahan dengan perintah instalasi ketika hilang untuk pertama kalinya)
 
-音色预设(复用 tts.voices_dir, 子文件夹含 edge.json):
-    {"voice": "zh-CN-XiaoxiaoNeural", "rate": "+10%", "pitch": "+2Hz", "label": "晓晓"}
-没有任何 edge.json 时, 用 config `tts.edge_voice`(默认晓晓)当唯一音色。
+Prasetel suara (gunakan kembali tts.voices_dir, subfolder berisi edge.json):
+ {"voice": "zh-CN-XiaoxiaoNeural", "rate": "+10%", "pitch": "+2Hz", "label": "Xiaoxiao"}
+Jika tidak ada edge.json, gunakan config `tts.edge_voice` (Xiaomi default) sebagai satu-satunya suara.
 """
 from __future__ import annotations
 
@@ -22,60 +22,60 @@ import time
 
 from . import audio
 
-# 无 voices_dir 时的内置预设: 挑了几个适合"甜美女主播"人设的
+# Preset bawaan ketika tidak ada voices_dir: Saya memilih beberapa yang cocok untuk persona "Gadis Manis host"
 BUILTIN_VOICES: dict[str, dict] = {
-    "xiaoxiao": {"name": "xiaoxiao", "label": "晓晓·甜美温柔",
+    "xiaoxiao": {"name": "xiaoxiao", "label": "Xiaoxiao ·Manis dan lembut",
                  "kind": "edge", "voice": "zh-CN-XiaoxiaoNeural",
                  "rate": "+0%", "pitch": "+0Hz"},
-    "xiaoxiao_fast": {"name": "xiaoxiao_fast", "label": "晓晓·稍快语速",
+    "xiaoxiao_fast": {"name": "xiaoxiao_fast", "label": "Xiaoxiao ·berbicara sedikit lebih cepat",
                       "kind": "edge", "voice": "zh-CN-XiaoxiaoNeural",
                       "rate": "+12%", "pitch": "+0Hz"},
-    "xiaoxiao_tuan": {"name": "xiaoxiao_tuan", "label": "晓晓·嗲妹妹(音调+25慢4%)",
+    "xiaoxiao_tuan": {"name": "xiaoxiao_tuan", "label": "Xiaoxiao ·Sister Si (nada +25, 4% lebih lambat)",
                       "kind": "edge", "voice": "zh-CN-XiaoxiaoNeural",
                       "rate": "-4%", "pitch": "+25Hz"},
-    "xiaoyi": {"name": "xiaoyi", "label": "晓伊·活泼俏皮",
+    "xiaoyi": {"name": "xiaoyi", "label": "Xiaoyi · lincah dan ceria",
                "kind": "edge", "voice": "zh-CN-XiaoyiNeural",
                "rate": "+0%", "pitch": "+2Hz"},
-    "xiaoyi_tuan": {"name": "xiaoyi_tuan", "label": "晓伊·嗲妹妹(音调+20慢4%)",
+    "xiaoyi_tuan": {"name": "xiaoyi_tuan", "label": "Xiaoyi ·Sister Si (nada +20, 4% lebih lambat)",
                     "kind": "edge", "voice": "zh-CN-XiaoyiNeural",
                     "rate": "-4%", "pitch": "+20Hz"},
-    "yujie": {"name": "yujie", "label": "御姐·冷艳(晓晓音调-12慢2%)",
+    "yujie": {"name": "yujie", "label": "Yujie·Lengyan (nada Xiaomi -12, 2% lebih lambat)",
               "kind": "edge", "voice": "zh-CN-XiaoxiaoNeural",
               "rate": "-2%", "pitch": "-12Hz"},
-    "yujie_deep": {"name": "yujie_deep", "label": "御姐·低沉慵懒(晓晓音调-18慢5%)",
+    "yujie_deep": {"name": "yujie_deep", "label": "Yujie·Rendah dan malas (Xiaoxiao pitch -18, 5% lebih lambat)",
                    "kind": "edge", "voice": "zh-CN-XiaoxiaoNeural",
                    "rate": "-5%", "pitch": "-18Hz"},
-    "yujie_yi": {"name": "yujie_yi", "label": "御姐·飒爽(晓伊音调-8)",
+    "yujie_yi": {"name": "yujie_yi", "label": "Yu Jie·Sa Shuang (Xiaoyi Pitch-8)",
                  "kind": "edge", "voice": "zh-CN-XiaoyiNeural",
                  "rate": "+0%", "pitch": "-8Hz"},
-    "yujie_light": {"name": "yujie_light", "label": "御姐·轻调校(晓晓音调-8, 最自然)",
+    "yujie_light": {"name": "yujie_light", "label": "Yujie·Penyetelan cahaya (Xiaoxiao pitch-8, paling alami)",
                     "kind": "edge", "voice": "zh-CN-XiaoxiaoNeural",
                     "rate": "+0%", "pitch": "-8Hz"},
-    # 慵懒酷姐: 压低 + 明显放慢(慢才是"慵懒"的关键, 单纯降调只是"御姐")
-    "cool_jie": {"name": "cool_jie", "label": "慵懒酷姐(晓晓音调-14慢12%)",
+    # Adik keren yang malas: turunkan + jelas pelan-pelan (kelambatan adalah kunci dari "malas", menurunkan nada saja sudah berarti "saudara perempuan kerajaan")
+    "cool_jie": {"name": "cool_jie", "label": "Adik Keren yang Malas (Xiaoxiao pitch-14, 12% lebih lambat)",
                  "kind": "edge", "voice": "zh-CN-XiaoxiaoNeural",
                  "rate": "-12%", "pitch": "-14Hz"},
-    "cool_jie_lazy": {"name": "cool_jie_lazy", "label": "慵懒酷姐·极懒(晓晓音调-16慢18%)",
+    "cool_jie_lazy": {"name": "cool_jie_lazy", "label": "Kakak pemalas yang keren·sangat malas (Xiaoxiao pitch-16 lambat 18%)",
                       "kind": "edge", "voice": "zh-CN-XiaoxiaoNeural",
                       "rate": "-18%", "pitch": "-16Hz"},
-    "cool_jie_yi": {"name": "cool_jie_yi", "label": "酷姐·低沉磁性(晓伊音调-10慢10%)",
+    "cool_jie_yi": {"name": "cool_jie_yi", "label": "Adik Keren·Magnet Rendah (Xiaoyi Pitch-10 Lebih Lambat 10%)",
                     "kind": "edge", "voice": "zh-CN-XiaoyiNeural",
                     "rate": "-10%", "pitch": "-10Hz"},
-    # 南方口音: 台湾腔最接近"南方人的普通话"; 粤语音色读的是粤语发音
-    "tw_chen": {"name": "tw_chen", "label": "南方口音·台湾腔小陈",
+    # Aksen Selatan: Aksen Taiwan paling dekat dengan "Mandarin Selatan"; Aksen Kanton membaca pengucapan Kanton
+    "tw_chen": {"name": "tw_chen", "label": "Aksen Selatan · Aksen Taiwan Xiaochen",
                 "kind": "edge", "voice": "zh-TW-HsiaoChenNeural",
                 "rate": "+0%", "pitch": "+0Hz"},
-    "tw_yu": {"name": "tw_yu", "label": "南方口音·台湾腔小瑜(软糯)",
+    "tw_yu": {"name": "tw_yu", "label": "Aksen Selatan· Aksen Taiwan Xiaoyu (Ruannuo)",
               "kind": "edge", "voice": "zh-TW-HsiaoYuNeural",
               "rate": "+0%", "pitch": "+0Hz"},
-    "hk_maan": {"name": "hk_maan", "label": "粤语·香港晓曼(读粤语)",
+    "hk_maan": {"name": "hk_maan", "label": "Kanton·Hong Kong Xiaoman (baca bahasa Kanton)",
                 "kind": "edge", "voice": "zh-HK-HiuMaanNeural",
                 "rate": "+0%", "pitch": "+0Hz"},
-    # 南方口音 × 御姐向
-    "tw_chen_yujie": {"name": "tw_chen_yujie", "label": "御姐·台湾腔小陈(音调-8)",
+    # Aksen Selatan × Yu Jie Xiang
+    "tw_chen_yujie": {"name": "tw_chen_yujie", "label": "Yujie·aksen Taiwan Xiaochen (pitch-8)",
                       "kind": "edge", "voice": "zh-TW-HsiaoChenNeural",
                       "rate": "+0%", "pitch": "-8Hz"},
-    "tw_yu_yujie": {"name": "tw_yu_yujie", "label": "御姐·台湾腔小瑜(软糯, 音调-8)",
+    "tw_yu_yujie": {"name": "tw_yu_yujie", "label": "Yujie·Aksen Taiwan Xiaoyu (lembut dan seperti lilin, nada-8)",
                     "kind": "edge", "voice": "zh-TW-HsiaoYuNeural",
                     "rate": "+0%", "pitch": "-8Hz"},
 }
@@ -84,7 +84,7 @@ AUDIO_OK = ("audio", )
 
 
 def _num(s: str, suffix: str) -> float:
-    """'+12%' / '-18Hz' → 浮点; 解析不了当 0。"""
+    """'+12%' / '-18Hz' → titik mengambang; tidak dapat diartikan sebagai 0."""
     try:
         return float(str(s).strip().removeprefix("+").removesuffix(suffix))
     except Exception:                                      # noqa: BLE001
@@ -92,10 +92,10 @@ def _num(s: str, suffix: str) -> float:
 
 
 def _jitter(params: dict) -> dict:
-    """每句加 ±1.5% 语速 / ±1.2Hz 音调的随机微抖动。
+    """Tambahkan mikro-jitter acak dengan kecepatan bicara ±1,5% / nada ±1,2Hz ke setiap kalimat.
 
-    真人说话每句的基调和节奏都有细微变化, 固定参数会让长直播听起来"太稳定"——
-    这就是典型的AI感来源之一。抖动幅度刻意压在听感阈值附近: 有变化, 听不出"被调过"。
+ Nada dan ritme setiap kalimat ucapan orang sungguhan akan sedikit berubah, dan parameter tetap akan membuat siaran langsung terdengar "terlalu stabil"—
+ Ini adalah salah satu sumber khas dari pengertian AI. Amplitudo gentar sengaja dijaga dekat dengan ambang pendengaran: ada perubahan, dan tidak dapat didengar sebagai "disesuaikan".
     """
     import random
     out = dict(params)
@@ -107,7 +107,7 @@ def _jitter(params: dict) -> dict:
 
 
 def scan_voices(voices_dir: str) -> dict[str, dict]:
-    """扫描音色目录 → {name: preset}; 只收含 edge.json 的目录。"""
+    """Pindai direktori suara → {name: preset}; hanya direktori yang berisi edge.json."""
     out: dict[str, dict] = {}
     base = pathlib.Path(voices_dir or "")
     if not base.is_dir():
@@ -133,24 +133,24 @@ def scan_voices(voices_dir: str) -> dict[str, dict]:
 
 
 class EdgeTTS:
-    """与 OmniVoiceTTS / MacSayTTS 鸭子类型一致(engine / bridge 都只认这几个成员)。"""
+    """Konsisten dengan tipe bebek OmniVoiceTTS / MacSayTTS (mesin / jembatan hanya mengenali anggota ini)."""
 
     def __init__(self, cfg: dict):
         cfg = cfg or {}
-        self.cfg_base = ""                                  # 无远端服务; 留空占位
+        self.cfg_base = ""                                  # Tidak ada layanan jarak jauh; biarkan kosong
         self.timeout_sec = 60.0
         self.default_voice = str(cfg.get("edge_voice") or "zh-CN-XiaoxiaoNeural")
         self.default_rate = str(cfg.get("edge_rate") or "+0%")
         self.default_pitch = str(cfg.get("edge_pitch") or "+0Hz")
         self.default_volume = str(cfg.get("edge_volume") or "+0%")
-        self.jitter = bool(cfg.get("edge_jitter", True))    # 逐句微抖动: 对抗"太稳定"的AI感
+        self.jitter = bool(cfg.get("edge_jitter", True))    # Mikro-jitter kalimat demi kalimat: Melawan perasaan AI yang "terlalu stabil".
         self.recent_ms = collections.deque(maxlen=12)
         self.restart_count = 0
         self.last_restart_at = 0.0
-        self.fail_streak = 0                                # 与 OmniVoiceTTS 同名: 看门狗读它
+        self.fail_streak = 0                                # Nama yang sama dengan OmniVoiceTTS: Watchdog membacanya
         self._lock = asyncio.Lock()
 
-    # ---- 与 OmniVoiceTTS 对齐的只读接口 ----
+    # ---- Antarmuka baca-saja yang selaras dengan OmniVoiceTTS ----
 
     def slow_recent(self, limit_ms: int, n: int) -> bool:
         if n <= 0:
@@ -161,7 +161,7 @@ class EdgeTTS:
     def active_base(self) -> str:
         return "edge-tts (Microsoft online)"
 
-    # ---- 合成 ----
+    # ---- Sintesis ----
 
     def _params(self, preset: dict) -> dict:
         preset = preset or {}
@@ -176,14 +176,14 @@ class EdgeTTS:
         return params
 
     async def synth_pcm(self, text: str, preset: dict) -> bytes:
-        """文本 → PCM s16le/24kHz/mono。异常向上抛, 由引擎决定如何收尾。"""
+        """Teks → PCM s16le/24kHz/mono. Pengecualian dilempar ke atas, dan mesin memutuskan bagaimana mengakhirinya."""
         if not text.strip():
             return b""
         try:
             import edge_tts
         except ImportError as e:                           # noqa: F811
             raise RuntimeError(
-                "edge-tts 未安装: 在项目根目录执行  uv pip install --python .venv/bin/python edge-tts"
+                "edge-tts tidak diinstal: jalankan uv pip install --python .venv/bin/python edge-tts di direktori root proyek"
             ) from e
 
         params = self._params(preset)
@@ -204,7 +204,7 @@ class EdgeTTS:
 
                 await asyncio.wait_for(_pull(), timeout=self.timeout_sec)
                 if not buf:
-                    raise RuntimeError("edge-tts 返回了空音频(接口可能被限流, 稍后重试)")
+                    raise RuntimeError("edge-tts mengembalikan audio kosong (antarmuka mungkin terbatas, coba lagi nanti)")
                 self.fail_streak = 0
             except Exception:
                 self.fail_streak += 1
@@ -212,7 +212,7 @@ class EdgeTTS:
             finally:
                 self.recent_ms.append(int((time.monotonic() - t0) * 1000))
 
-            # mp3 落临时文件 → ffmpeg 统一转 PCM(与 OmniVoice 出口完全一致)
+            # mp3 drop file sementara → konversi terpadu ffmpeg ke PCM (persis sama dengan ekspor OmniVoice)
             fd = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
             try:
                 fd.write(bytes(buf))

@@ -1,16 +1,16 @@
-"""macOS 原生 TTS(`/usr/bin/say`)适配 —— 让整条链路在没有 NVIDIA 显卡的 Mac 上也能"说话"。
+"""Adaptasi TTS (`/usr/bin/say`) asli macOS - memungkinkan seluruh tautan "berbicara" di Mac tanpa kartu grafis NVIDIA.
 
-定位: OmniVoice 需要 CUDA(flashinfer), Apple Silicon 跑不了。本适配器用系统自带的
-`say` 合成语音(完全离线、无需模型下载、延迟 ~1s), 输出 AIFF 后交给 ffmpeg 统一转
-PCM s16le / 24kHz / mono(与 OmniVoice 出口完全一致, 上游无需任何改动)。
+Penentuan posisi: OmniVoice memerlukan CUDA (flashinfer), yang tidak dapat berjalan di Apple Silicon. Adaptor ini disertakan dengan sistem
+`say` menyintesis ucapan (sepenuhnya offline, tidak perlu mengunduh model, tunda ~1 detik), mengeluarkan AIFF dan kemudian menyerahkannya ke ffmpeg untuk konversi terpadu
+PCM s16le/24kHz/mono (persis sama dengan ekspor OmniVoice, tidak diperlukan perubahan upstream).
 
-音色约定(复用 tts.voices_dir, 与 OmniVoice 预设同目录互不影响):
-    子文件夹含 say.json  → {"voice": "Tingting", "rate": 200, "label": "婷婷"}
-    voice = `say -v '?'` 里的名字(先用 `say -v '?' | grep zh_CN` 看一下有哪些)
-    rate  = 语速(词/分钟, 省略用系统默认; 中文一般 180~220)
-其它目录(design.json / ref_audio.*)会被自动跳过 —— 那些是给 OmniVoice 的。
+Konvensi suara (gunakan kembali tts.voices_dir, direktori yang sama dengan preset OmniVoice tidak mempengaruhi satu sama lain):
+ Subfoldernya berisi say.json → {"voice": "Tingting", "rate": 200, "label": "Tingting"}
+ Nama-nama di voice = `say -v '?'` (pertama gunakan `say -v '?' | grep zh_CN` untuk melihat mana yang ada di sana)
+ rate = kecepatan bicara (kata/menit, jika dihilangkan, gunakan default sistem; bahasa Mandarin umumnya 180~220)
+Direktori lain (design.json / ref_audio.*) secara otomatis dilewati - itu untuk OmniVoice.
 
-若一个 say.json 都没有, 用 config `tts.say_voice`(默认 Tingting)当唯一音色。
+Jika tidak ada say.json, gunakan config `tts.say_voice` (tingting default) sebagai satu-satunya suara.
 """
 from __future__ import annotations
 
@@ -26,11 +26,11 @@ import time
 from . import audio
 
 SAY = "/usr/bin/say"
-TAIL = (0.5, 30)                       # 合成超时 = len(text)*0.5 + 30 秒
+TAIL = (0.5, 30)                       # Batas waktu komposisi = len(teks)*0,5 + 30 detik
 
 
 def scan_voices(voices_dir: str) -> dict[str, dict]:
-    """扫描音色目录 → {name: preset}; 只收含 say.json 的目录。"""
+    """Pindai direktori suara → {name: preset}; hanya direktori yang berisi say.json."""
     out: dict[str, dict] = {}
     base = pathlib.Path(voices_dir or "")
     if not base.is_dir():
@@ -54,20 +54,20 @@ def scan_voices(voices_dir: str) -> dict[str, dict]:
 
 
 class MacSayTTS:
-    """与 OmniVoiceTTS 鸭子类型一致(engine / bridge 都只认这几个成员)。"""
+    """Konsisten dengan tipe bebek OmniVoiceTTS (mesin/jembatan hanya mengenali anggota ini)."""
 
     def __init__(self, cfg: dict):
         cfg = cfg or {}
-        self.cfg_base = ""                                 # 无远端服务; 留空占位
+        self.cfg_base = ""                                 # Tidak ada layanan jarak jauh; biarkan kosong
         self.timeout_sec = 120.0
         self.default_voice = str(cfg.get("say_voice") or "Tingting")
         self.recent_ms = collections.deque(maxlen=12)
         self.restart_count = 0
         self.last_restart_at = 0.0
-        self.fail_streak = 0                   # 与 OmniVoiceTTS 同名: 看门狗读它
-        self._lock = asyncio.Lock()            # say 是进程级串行, 不快也无所谓
+        self.fail_streak = 0                   # Nama yang sama dengan OmniVoiceTTS: Watchdog membacanya
+        self._lock = asyncio.Lock()            # katakanlah serialisasi tingkat proses, tidak masalah jika tidak cepat
 
-    # ---- 与 OmniVoiceTTS 对齐的只读接口 ----
+    # ---- Antarmuka baca-saja yang selaras dengan OmniVoiceTTS ----
 
     def slow_recent(self, limit_ms: int, n: int) -> bool:
         if n <= 0:
@@ -76,9 +76,9 @@ class MacSayTTS:
         return len(vals) >= n and all(v > limit_ms for v in vals)
 
     def active_base(self) -> str:
-        return "say(本机)"
+        return "katakan (asli)"
 
-    # ---- 合成 ----
+    # ---- Sintesis ----
 
     def _preset_voice_rate(self, preset: dict) -> tuple[str, str | None]:
         preset = preset or {}
@@ -87,7 +87,7 @@ class MacSayTTS:
         return voice, (str(int(rate)) if rate not in (None, "") else None)
 
     def _synth_sync(self, text: str, preset: dict) -> str:
-        """阻塞: say → 临时 AIFF 路径。只在线程池里跑。"""
+        """Pemblokiran: ucapkan → jalur AIFF sementara. Hanya berjalan di kumpulan thread."""
         voice, rate = self._preset_voice_rate(preset)
         fd, path = tempfile.mkstemp(suffix=".aiff")
         os.close(fd)
@@ -100,10 +100,10 @@ class MacSayTTS:
                                capture_output=True, timeout=timeout)
             if r.returncode != 0:
                 raise RuntimeError(
-                    f"say 合成失败(rc={r.returncode}): "
+                    f"katakanlah sintesis gagal (rc={r.returncode}): "
                     f"{r.stderr.decode('utf-8', 'ignore')[:200]}")
             if os.path.getsize(path) == 0:
-                raise RuntimeError(f"say 没有产出音频(音色 {voice!r} 是否已安装?)")
+                raise RuntimeError(f"katakanlah tidak menghasilkan audio (nada {voice!r} Sudah terpasang?)")
         except Exception:
             try:
                 os.unlink(path)
@@ -113,7 +113,7 @@ class MacSayTTS:
         return path
 
     async def synth_pcm(self, text: str, preset: dict) -> bytes:
-        """文本 → PCM s16le/24kHz/mono。异常向上抛, 由引擎决定如何收尾。"""
+        """Teks → PCM s16le/24kHz/mono. Pengecualian dilempar ke atas, dan mesin memutuskan bagaimana mengakhirinya."""
         if not text.strip():
             return b""
         async with self._lock:
