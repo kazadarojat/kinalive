@@ -35,7 +35,7 @@ Saat pertama dibuka:
 - **Kepekatan rambut** — slider 0–100% untuk mengatur kekuatan ponih yang ditempel.
 - Status di bawah pratinjau menampilkan FPS, resolusi, status pose tubuh, waktu proses, dan status wajah.
 
-Cara kerja singkat: MediaPipe Pose Landmarker (33 titik + mask segmentasi) diukur menjadi sumbu tubuh dan radius; medan perpindahan diterapkan dengan `cv2.remap` di grid 160 px. Wajah dilacak MediaPipe Face Landmarker 478 titik; pusat iris (2 mata), ujung hidung, dan sudut mulut dipakai sebagai 5 titik alignment agar swap tepat di posisi. InSwapper berjalan async di DirectML, hanya memproses crop terbaru, lalu hasilnya diratakan warnanya dan dipertajam perlahan di area wajah. Untuk rambut, MediaPipe Hair Segmenter mengekstrak ponih dari foto sumber sekali saat foto dimuat; crop ponih ditempel ke frame dengan transformasi 5 titik yang sama dan tepi yang dilembutkan. Pelacakan wajah dan pose berjalan di CPU agar tidak berebut VRAM dengan swap GPU.
+Cara kerja singkat: MediaPipe Pose Landmarker (33 titik + mask segmentasi) diukur menjadi sumbu tubuh dan radius; medan perpindahan diterapkan dengan `cv2.remap` di grid 160 px. Wajah dilacak MediaPipe Face Landmarker 478 titik; pusat iris (2 mata), ujung hidung, dan sudut mulut dipakai sebagai 5 titik alignment, ditambah 36 titik Face Oval untuk membatasi hasil swap tepat di kontur wajah dengan tepi lembut (tanpa halo). InSwapper berjalan async di DirectML, hanya memproses crop terbaru; sebelum hasil pertama siap, frame tidak ditempeli rambut dan status menunjukkan "menyiapkan swap...". Hasil swap diselaraskan warnanya dengan tone kulit target (lebih kuat di adegan gelap), dipertajam, dan diberi sedikit tekstur kamera asli. Untuk rambut, MediaPipe Hair Segmenter mengekstrak ponih dari foto sumber sekali saat foto dimuat; kulit terang dan area mata sumber dibuang, lalu ponih ditempel dengan transformasi 5 titik yang sama, warnanya dicocokkan dengan rambut target, dan memudar sebelum garis mata. Pelacakan wajah dan pose berjalan di CPU agar tidak berebut VRAM dengan swap GPU.
 
 ### 2. Suara
 
@@ -93,7 +93,7 @@ Kesimpulan: jalur yang layak adalah **reshape tubuh 2D berbasis pose + segmentas
 - **Fullbody di sini adalah ubah bentuk 2D**, bukan penggantian tubuh generatif (difusi video). Latar, tas, atau benda dekat tubuh bisa ikut melengkung bila slider terlalu kuat. Gunakan gerakan tenang dan pastikan tubuh terlihat penuh.
 - Penggantian tubuh generatif realtime belum layak di 4 GB VRAM; model seperti Wan2.2-Animate butuh GPU besar dan berjalan offline.
 - Face swap membutuhkan foto dengan satu wajah jelas; hanya satu wajah yang dilacak. Pemuatan pertama InsightFace lambat (±10 detik) dan berjalan di latar belakang.
-- **Ubah rambut** memindahkan ponih/rambut depan dari foto sumber (bukan mengganti seluruh mahkota rambut). Hiasan kepala dan kerah baju di foto sumber dipotong lewat jendela elips di area dahi. Hasil paling bersih bila warna rambut foto sumber mirip rambut asli; kurangi slider Kepekatan rambut atau matikan opsi rambut bila terlihat kurang cocok.
+- **Ubah rambut** memindahkan ponih/rambut depan dari foto sumber (bukan mengganti seluruh mahkota rambut). Hiasan kepala dan kerah baju di foto sumber dipotong lewat jendela elips di area dahi; kulit terang dan area mata sumber disaring agar tidak ikut tertempel. Warna/terang ponih dicocokkan dengan rambut target dan tepinya memudar sebelum garis mata. Hasil paling bersih bila warna rambut foto sumber mirip rambut asli; kurangi slider Kepekatan rambut atau matikan opsi rambut bila terlihat kurang cocok.
 - Audio live membutuhkan loopback virtual (VB-Cable). Tanpa itu, konversi suara hanya keluar ke speaker dan live harus tanpa audio.
 - Stream key tidak pernah ditulis ke disk; URL disimpan hanya skema + host.
 
@@ -117,7 +117,7 @@ Kinalive/
 ├─ tools/kinalive_stream.py    Streaming FFmpeg RTMP (video + audio dshow)
 ├─ tools/kinalive_realtime.py  Orkestrator suara/CLI (dipakai layanan suara)
 ├─ tools/selfcheck.py          Cek mandiri offline
-├─ tests/                      25 tes unit (tubuh, wajah, rambut, stream, UI offscreen)
+├─ tests/                      33 tes unit (tubuh, wajah, kontur, rambut, stream, UI offscreen)
 ├─ assets/local/models/pose/   pose_landmarker_lite.task (diunduh otomatis, lokal)
 ├─ assets/local/models/face/   face_landmarker.task + hair_segmenter.tflite (diunduh otomatis, lokal)
 ├─ assets/local/face/          kina_face.png (foto wajah referensi, lokal)

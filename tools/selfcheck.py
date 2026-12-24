@@ -125,8 +125,15 @@ def t_app():
           "FaceLandmarker" in face and "_SOURCE_CACHE" in face)
     check("face swap lebih rapi: iris 478 titik + koreksi tone/tajam",
           "_EYE_IRIS_A" in face and "refine_face_swap" in face and "COLOR_BGR2LAB" in face)
+    check("face swap mengikuti kontur wajah (Face Oval) tanpa halo",
+          "_FACE_OVAL" in face and "face_oval_alpha" in face and "composite_face_contour" in face)
+    check("swap async belum siap tidak menempelkan rambut/status palsu",
+          "last_swap_applied" in face and "face_tracked" in visual and "face_tracked" in app)
     check("ubah rambut: MediaPipe Hair Segmenter + warp 5 titik",
           "HairSegmenter" in face and "clean_hair_mask" in face and "warp_hair_layer" in face)
+    check("rambut buang kulit/mata sumber + cocok warna + pudar sebelum mata",
+          "_filter_hair_source_mask" in face and "_match_hair_tone" in face
+          and "eye_y - 0.01 * fh" in face)
     check("UI rambut + pipeline mengirim hair_swap/hair_strength",
           "hair_swap_cb" in app and "hair_slider" in app
           and "hair_swap" in visual and "hair_strength" in visual)

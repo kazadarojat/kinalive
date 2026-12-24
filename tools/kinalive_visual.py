@@ -225,6 +225,7 @@ class VisualPipeline:
                 face_requested = bool(cfg.get("face_swap", False))
                 face_on = False
                 face_found = False
+                face_tracked = False
                 face_ms = 0.0
                 face_model_ready = False
                 face_key = (str(cfg.get("face_path") or ""), int(cfg.get("face_gen", 0)))
@@ -297,13 +298,14 @@ class VisualPipeline:
                                 engine.clear()
                                 last_target = None
                         if last_target is not None:
+                            face_tracked = True
                             try:
                                 frame = engine.swap(
                                     last_target, frame,
                                     hair=bool(cfg.get("hair_swap", True)),
                                     hair_strength=float(cfg.get("hair_strength", 1.0)),
                                 )
-                                face_found = True
+                                face_found = bool(getattr(engine, "last_swap_applied", False))
                             except Exception as exc:
                                 self._safe(self._on_log, f"Swap wajah gagal: {exc}")
                         face_model_ready = engine.model_loaded()
@@ -335,6 +337,7 @@ class VisualPipeline:
                         "face_ms": round(face_ms, 1),
                         "face_on": face_on,
                         "face": face_found,
+                        "face_tracked": face_tracked,
                         "face_ready": face_model_ready,
                         "face_loading": face_loading_key is not None,
                     })

@@ -4,6 +4,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -13,9 +14,16 @@ if str(ROOT / "tools") not in sys.path:
 
 from kinalive_face import (  # noqa: E402
     FACE_DIR, FACE_LANDMARKER_MODEL, HAIR_SEGMENTER_MODEL,
-    _EYE_A, _EYE_B, _EYE_IRIS_A, _EYE_IRIS_B, _MOUTH_A, _MOUTH_B, _NOSE,
-    clean_hair_mask, face_from_mesh, warp_hair_layer,
+    FaceSwapEngine, _EYE_A, _EYE_B, _EYE_IRIS_A, _EYE_IRIS_B, _FACE_OVAL,
+    _MOUTH_A, _MOUTH_B, _NOSE, _filter_hair_source_mask, _match_hair_tone,
+    clean_hair_mask, composite_face_contour, face_from_mesh, face_oval_alpha,
+    refine_face_swap, warp_hair_layer,
 )
+
+
+def _oval_points(cx, cy, rx, ry, count=36):
+    angles = np.linspace(0.0, 2.0 * np.pi, count, endpoint=False)
+    return np.stack([cx + rx * np.cos(angles), cy + ry * np.sin(angles)], axis=1).astype(np.float32)
 
 
 class FaceMeshTest(unittest.TestCase):
@@ -59,6 +67,9 @@ class FaceMeshTest(unittest.TestCase):
         np.testing.assert_allclose(target.kps[0], (110, 100))
         np.testing.assert_allclose(target.kps[1], (210, 100))
         np.testing.assert_allclose(target.kps[2], (160, 150))
+        self.assertEqual(target.oval.shape, (len(_FACE_OVAL), 2))
+        np.testing.assert_allclose(target.oval[0], pts[_FACE_OVAL[0]])
+        np.testing.assert_allclose(target.oval[-1], pts[_FACE_OVAL[-1]])
 
     def test_face_from_mesh_rejects_degenerate(self):
         pts = np.full((468, 2), 160.0, dtype=np.float32)
@@ -113,6 +124,134 @@ class HairLayerTest(unittest.TestCase):
         unchanged = warp_hair_layer(frame.copy(), hair, dst_kps, 0.0)
         self.assertEqual(int(unchanged.sum()), 0)
         self.assertIs(warp_hair_layer(frame, None, dst_kps, 1.0), frame)
+
+
+class FaceContourTest(unittest.TestCase):
+    def _target(self):
+        kps = np.array([(45, 55), (75, 55), (60, 70), (48, 85), (72, 85)], dtype=np.float32)
+        return SimpleNamespace(
+            bbox=np.array([30, 22, 90, 100], dtype=np.float32),
+            kps=kps,
+            oval=_oval_points(60, 60, 30, 38),
+        )
+
+    def test_face_oval_alpha_soft_and_bounded(self):
+        target = self._target()
+        alpha = face_oval_alpha((120, 120), target)
+        self.assertIsNotNone(alpha)
+        self.assertEqual(alpha.shape, (120, 120))
+        self.assertGreater(float(alpha[60, 60]), 0.95)
+        self.assertEqual(float(alpha[2, 2]), 0.0)
+        edge = alpha[18:34, 60]
+        self.assertTrue(np.any((edge > 0.02) & (edge < 0.95)))
+        self.assertIsNone(face_oval_alpha((120, 120), SimpleNamespace(bbox=target.bbox, oval=None)))
+
+    def test_composite_face_contour_keeps_outside_original(self):
+        target = self._target()
+        original = np.full((120, 120, 3), (0, 180, 0), dtype=np.uint8)
+        swapped = np.full((120, 120, 3), (0, 0, 220), dtype=np.uint8)
+        out, alpha = composite_face_contour(original, swapped, target)
+        self.assertIsNotNone(alpha)
+        np.testing.assert_array_equal(out[60, 60], swapped[60, 60])
+        np.testing.assert_array_equal(out[2, 2], original[2, 2])
+
+    def test_refine_face_swap_moves_tone_toward_original(self):
+        target = self._target()
+        original = np.full((120, 120, 3), (90, 110, 150), dtype=np.uint8)
+        swapped = np.full((120, 120, 3), (200, 210, 230), dtype=np.uint8)
+        _, alpha = composite_face_contour(original, swapped.copy(), target)
+        out = refine_face_swap(original.copy(), swapped.copy(), target, alpha)
+        luma = lambda img: float(img[60, 60, 0] * 0.114 + img[60, 60, 1] * 0.587 + img[60, 60, 2] * 0.299)
+        orig_l, swap_l, out_l = luma(original), luma(swapped), luma(out)
+        self.assertLess(abs(out_l - orig_l), 0.5 * abs(swap_l - orig_l))
+
+
+class HairToneTest(unittest.TestCase):
+    def test_filter_hair_source_mask_removes_skin_and_eyes(self):
+        img = np.zeros((100, 100, 3), dtype=np.uint8)
+        img[:50] = (30, 25, 25)
+        img[50:] = (220, 200, 190)
+        mask = np.full((100, 100), 255, dtype=np.uint8)
+        bbox = np.array([20, 30, 80, 95], dtype=np.float32)
+        kps = np.array([(35, 70), (65, 70), (50, 80), (40, 90), (60, 90)], dtype=np.float32)
+        filtered = _filter_hair_source_mask(mask, img, bbox, kps)
+        self.assertEqual(int(filtered[10, 50]), 255)
+        self.assertEqual(int(filtered[80, 50]), 0)
+        self.assertEqual(int(filtered[70, 35]), 0)
+
+    def test_match_hair_tone_darkens_and_neutralizes(self):
+        frame = np.full((140, 120, 3), (16, 15, 14), dtype=np.uint8)
+        bbox = np.array([30, 50, 90, 120], dtype=np.float32)
+        warped = np.full((40, 40, 3), (60, 50, 180), dtype=np.uint8)
+        mask = np.full((40, 40), 255, dtype=np.uint8)
+        matched = _match_hair_tone(warped, mask, frame, bbox)
+        import cv2
+        before = cv2.cvtColor(warped, cv2.COLOR_BGR2LAB).astype(np.float32)[..., 0].mean()
+        after = cv2.cvtColor(matched, cv2.COLOR_BGR2LAB).astype(np.float32)[..., 0].mean()
+        self.assertLess(after, before * 0.5)
+
+    def test_warp_hair_layer_fades_below_eye_line(self):
+        frame = np.zeros((200, 200, 3), dtype=np.uint8)
+        frame[:82] = (120, 120, 120)
+        frame[82:] = (60, 30, 20)
+        hair = {
+            "image": np.full((40, 40, 3), (0, 0, 255), dtype=np.uint8),
+            "mask": np.full((40, 40), 255, dtype=np.uint8),
+            "kps": np.array([(10, 20), (30, 20), (20, 15), (12, 32), (28, 32)], dtype=np.float32),
+        }
+        dst_kps = np.array([(88, 105), (112, 105), (100, 118), (91, 135), (109, 135)], dtype=np.float32)
+        target = SimpleNamespace(kps=dst_kps, bbox=np.array([70, 80, 130, 150], dtype=np.float32), oval=None)
+        out = warp_hair_layer(frame.copy(), hair, target, 1.0)
+        self.assertGreater(int(np.abs(out[99, 100].astype(int) - frame[99, 100].astype(int)).sum()), 0)
+        np.testing.assert_array_equal(out[115, 100], frame[115, 100])
+
+
+class SwapEngineGatingTest(unittest.TestCase):
+    class _FakeSwapper:
+        def __init__(self, apply: bool):
+            self.apply = apply
+
+        def swap(self, source, target, frame):
+            if self.apply:
+                frame[30:90, 30:90] = (255, 0, 0)
+            return frame
+
+    def _setup(self, apply: bool):
+        engine = FaceSwapEngine()
+        engine._source = object()
+        engine._swapper = self._FakeSwapper(apply)
+        engine._hair = {
+            "image": np.full((40, 40, 3), (0, 0, 255), dtype=np.uint8),
+            "mask": np.full((40, 40), 255, dtype=np.uint8),
+            "kps": np.array([(10, 20), (30, 20), (20, 15), (12, 32), (28, 32)], dtype=np.float32),
+        }
+        target = SimpleNamespace(
+            kps=np.array([(40, 50), (60, 50), (50, 60), (42, 75), (58, 75)], dtype=np.float32),
+            bbox=np.array([30, 30, 90, 90], dtype=np.float32),
+            oval=None,
+        )
+        return engine, target
+
+    def test_pending_swap_does_not_paste_hair(self):
+        engine, target = self._setup(apply=False)
+        frame = np.zeros((120, 120, 3), dtype=np.uint8)
+        out = engine.swap(target, frame.copy(), hair=True)
+        self.assertFalse(engine.last_swap_applied)
+        np.testing.assert_array_equal(out, frame)
+
+    def test_applied_swap_pastes_hair_only_when_enabled(self):
+        engine, target = self._setup(apply=True)
+        frame = np.zeros((120, 120, 3), dtype=np.uint8)
+        frame[:32] = (60, 60, 60)
+        frame[32:] = (180, 180, 180)
+        without_hair = engine.swap(target, frame.copy(), hair=False)
+        self.assertTrue(engine.last_swap_applied)
+        swapped_px = without_hair[40, 50].astype(int)
+        self.assertGreater(int(swapped_px[0] - swapped_px[2]), 30)
+        with_hair = engine.swap(target, frame.copy(), hair=True)
+        hair_px = with_hair[40, 50].astype(int)
+        self.assertLess(int(abs(hair_px[0] - hair_px[2])), 25)
+        np.testing.assert_array_equal(with_hair[50, 50], without_hair[50, 50])
 
 
 class FaceAssetsTest(unittest.TestCase):

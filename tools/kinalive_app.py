@@ -752,7 +752,12 @@ class MainWindow(QMainWindow):
             parts.append("Tubuh: nonaktif")
         if data.get("face_on"):
             if data.get("face_ready"):
-                state = "terdeteksi" if data.get("face") else "tidak terdeteksi"
+                if data.get("face"):
+                    state = "terdeteksi"
+                elif data.get("face_tracked"):
+                    state = "menyiapkan swap..."
+                else:
+                    state = "tidak terdeteksi"
                 parts.append(f"Wajah: {state} ({data.get('face_ms', 0):.0f} ms)")
             else:
                 parts.append("Wajah: memuat model swap...")
