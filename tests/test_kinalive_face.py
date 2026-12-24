@@ -4,7 +4,8 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
@@ -12,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 
+import kinalive_face as kf  # noqa: E402
 from kinalive_face import (  # noqa: E402
     FACE_DIR, FACE_LANDMARKER_MODEL, HAIR_SEGMENTER_MODEL,
     FaceSwapEngine, _BROWS_A, _BROWS_B, _EYE_A, _EYE_B, _EYE_IRIS_A, _EYE_IRIS_B,
@@ -285,6 +287,84 @@ class SwapEngineGatingTest(unittest.TestCase):
         self.assertGreater(int(np.abs(with_hair[135, 180].astype(int) - frame[135, 180].astype(int)).sum()), 10)
         # Area wajah di bawah alis tetap sama seperti tanpa ubah rambut.
         np.testing.assert_array_equal(with_hair[200, 180], without_hair[200, 180])
+
+
+class SwapperLoadFallbackTest(unittest.TestCase):
+    @staticmethod
+    def _modules(results, error="bad allocation"):
+        calls = []
+        fake_fs = ModuleType("modules.processors.frame.face_swapper")
+        fake_fs.LAST_SWAPPER_ERROR = error
+
+        class _FakeAsync:
+            def close(self):
+                pass
+
+        fake_globals = ModuleType("modules.globals")
+        fake_globals.execution_providers = ["DmlExecutionProvider"]
+
+        def get_face_swapper():
+            calls.append(list(fake_globals.execution_providers))
+            return results[len(calls) - 1]
+
+        fake_fs.get_face_swapper = get_face_swapper
+        fake_fs.AsyncLiveSwapper = _FakeAsync
+        fake_modules = ModuleType("modules")
+        fake_modules.globals = fake_globals
+        fake_frame = ModuleType("modules.processors.frame")
+        fake_frame.face_swapper = fake_fs
+        fake_processors = ModuleType("modules.processors")
+        fake_processors.frame = fake_frame
+        fake_modules.processors = fake_processors
+        mods = {
+            "modules": fake_modules,
+            "modules.globals": fake_globals,
+            "modules.processors": fake_processors,
+            "modules.processors.frame": fake_frame,
+            "modules.processors.frame.face_swapper": fake_fs,
+        }
+        return mods, calls, fake_globals
+
+    def _engine(self, logs):
+        engine = FaceSwapEngine(log=logs.append)
+        engine._prepared = True
+        engine._use_dml = True
+        return engine
+
+    def test_directml_load_failure_falls_back_to_cpu(self):
+        old_force = kf._SWAPPER_FORCE_CPU
+        kf._SWAPPER_FORCE_CPU = False
+        logs: list[str] = []
+        mods, calls, fake_globals = self._modules([None, object()])
+        engine = self._engine(logs)
+        try:
+            with mock.patch.dict(sys.modules, mods):
+                engine.ensure_swapper()
+        finally:
+            kf._SWAPPER_FORCE_CPU = old_force
+        self.assertEqual(calls, [["DmlExecutionProvider"], ["CPUExecutionProvider"]])
+        self.assertFalse(engine._use_dml)
+        self.assertEqual(fake_globals.execution_providers, ["CPUExecutionProvider"])
+        self.assertIsNotNone(engine._swapper)
+        self.assertTrue(any("DirectML gagal memuat model" in line and "bad allocation" in line
+                            for line in logs))
+        self.assertTrue(any("berjalan di CPU" in line for line in logs))
+
+    def test_directml_and_cpu_failure_raises_clear_error(self):
+        old_force = kf._SWAPPER_FORCE_CPU
+        kf._SWAPPER_FORCE_CPU = False
+        logs: list[str] = []
+        mods, calls, _ = self._modules([None, None])
+        engine = self._engine(logs)
+        try:
+            with mock.patch.dict(sys.modules, mods):
+                with self.assertRaises(RuntimeError) as ctx:
+                    engine.ensure_swapper()
+        finally:
+            kf._SWAPPER_FORCE_CPU = old_force
+        self.assertEqual(len(calls), 2)
+        self.assertIsNone(engine._swapper)
+        self.assertIn("gagal dimuat di GPU maupun CPU", str(ctx.exception))
 
 
 class FaceAssetsTest(unittest.TestCase):

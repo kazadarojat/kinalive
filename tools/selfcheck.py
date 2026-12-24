@@ -145,6 +145,10 @@ def t_app():
           "_FACE_OVAL" in face and "face_oval_alpha" in face and "composite_face_contour" in face)
     check("swap async belum siap tidak menempelkan rambut/status palsu",
           "last_swap_applied" in face and "face_tracked" in visual and "face_tracked" in app)
+    check("swap preload sinkron + fallback DirectML ke CPU + tombol Kina idempoten",
+          "get_face_swapper()" in face and "_SWAPPER_FORCE_CPU" in face
+          and "DirectML gagal memuat model" in face and "gagal dimuat di GPU maupun CPU" in face
+          and "sudah aktif; tidak perlu memuat ulang" in app)
     check("ubah rambut: MediaPipe Hair Segmenter + warp 5 titik",
           "HairSegmenter" in face and "clean_hair_mask" in face and "warp_hair_layer" in face)
     check("rambut buang kulit/mata sumber + cocok warna + pudar sebelum alis",

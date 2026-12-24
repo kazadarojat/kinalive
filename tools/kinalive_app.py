@@ -967,6 +967,15 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(
             self, "Pilih foto wajah", start, "Gambar (*.png *.jpg *.jpeg *.webp *.bmp)")
         if path:
+            try:
+                same = bool(self._face_path) and Path(self._face_path).resolve() == Path(path).resolve()
+            except Exception:
+                same = self._face_path == path
+            if same:
+                if not self.face_swap_cb.isChecked():
+                    self.face_swap_cb.setChecked(True)
+                self._append_log("Foto wajah sama dengan yang aktif; tidak perlu dimuat ulang.")
+                return
             self._set_face_path(path)
             if not self.face_swap_cb.isChecked():
                 self.face_swap_cb.setChecked(True)
@@ -977,6 +986,15 @@ class MainWindow(QMainWindow):
     def _use_kina_face(self) -> None:
         if not DEFAULT_FACE.is_file():
             self._append_log(f"Foto wajah Kina tidak ditemukan: {DEFAULT_FACE}")
+            return
+        try:
+            same = bool(self._face_path) and Path(self._face_path).resolve() == DEFAULT_FACE.resolve()
+        except Exception:
+            same = self._face_path == str(DEFAULT_FACE)
+        if same:
+            if not self.face_swap_cb.isChecked():
+                self.face_swap_cb.setChecked(True)
+            self._append_log("Wajah referensi Kina sudah aktif; tidak perlu memuat ulang.")
             return
         self._set_face_path(str(DEFAULT_FACE))
         if not self.face_swap_cb.isChecked():

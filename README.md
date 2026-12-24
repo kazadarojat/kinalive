@@ -40,7 +40,7 @@ Saat pertama dibuka:
 - **Encoder tidak merebut CPU**: FFmpeg `libx264` dibatasi thread-nya (default 2–4, bisa diatur lewat `KINALIVE_X264_THREADS`) agar RVC dan MediaPipe tetap dapat CPU.
 - **DirectML gagal tidak menggantung**: bila start DirectML mengembalikan HTTP 200 tetapi engine berakhir `error` (termasuk OOM), atau start melempar error, `ensure_voice` otomatis berpindah ke CPU dan mencatat alasannya. Konversi lama dengan backend berbeda, chunk, atau thread berbeda dihentikan dulu lalu dimulai ulang dengan setelan baru (tidak ada PATCH setelan saat audio live).
 - **Chunk suara aman 80 ms + restart bersih sekali**: VCClient membangun ulang engine setiap kali `chunk_sec`, `threads`, atau `backend` di-PATCH. Karena itu watchdog tidak lagi mengubah chunk saat konversi berjalan. Default aplikasi kini 80 ms (margin proses ±42 ms terhadap batas waktu), setelan lama 60 ms dimigrasikan sekali ke 80 ms, dan pilihan 60/70 ms yang terbukti kewalahan (overrun, drop, atau `proc_ms` melewati 84% chunk) memicu **satu kali stop → mulai ulang bersih di 80 ms**, lalu UI memperbarui pilihan chunk dan menampilkan "Chunk dinaikkan otomatis ke 80 ms...". Bila 60 ms dipilih dan langsung kewalahan saat start, `ensure_voice` juga memeriksa 2,5 detik pertama dan restart sekali ke 80 ms sebelum live dimulai.
-- **Model wajah lama dibersihkan**: saat foto sumber diganti, engine/tracker lama ditutup sebelum model baru dipakai agar tidak bocor memori/VRAM.
+- **Model wajah lama dibersihkan**: saat foto sumber diganti, engine/tracker lama ditutup sebelum model baru dipakai agar tidak bocor memori/VRAM. Model face swapper dimuat sekali di thread latar sebelum status "Face swap siap" muncul; bila DirectML gagal memuat (mis. VRAM penuh), aplikasi otomatis beralih ke CPU dan mencatat alasannya. Menekan "Pakai Wajah Kina" atau memilih foto yang sama tidak memicu muat ulang.
 
 ## Tiga tab utama
 
@@ -137,7 +137,7 @@ Kinalive/
 ├─ tools/kinalive_stream.py    Streaming FFmpeg RTMP (video + audio dshow)
 ├─ tools/kinalive_realtime.py  Orkestrator suara/CLI (dipakai layanan suara)
 ├─ tools/selfcheck.py          Cek mandiri offline
-├─ tests/                      74 tes unit (tubuh async, wajah, kontur, rambut, pencahayaan, stabilizer, kamera async, fallback suara, chunk aman + restart bersih, migrasi setelan, stream, UI offscreen)
+├─ tests/                      77 tes unit (tubuh async, wajah, kontur, rambut, pencahayaan, stabilizer, kamera async, fallback suara, fallback swapper, chunk aman + restart bersih, migrasi setelan, stream, UI offscreen)
 ├─ assets/local/models/pose/   pose_landmarker_lite.task (diunduh otomatis, lokal)
 ├─ assets/local/models/face/   face_landmarker.task + hair_segmenter.tflite (diunduh otomatis, lokal)
 ├─ assets/local/face/          kina_face.png (foto wajah referensi, lokal)
@@ -159,7 +159,7 @@ facelive\venv\Scripts\python.exe -m unittest discover -s tests -v
 python tools\selfcheck.py
 ```
 
-- Tes unit mencakup warp pinggang/panjang kaki, worker pose async, parser landmark wajah, kontur/rambut, komposisi frame 9:16, perintah FFmpeg + batas thread x264, streaming FLV lokal, `CameraGrabber` (frame terbaru, error, stop), fallback DirectML→CPU, chunk suara aman 80 ms + restart bersih, koalesensi pratinjau, migrasi setelan lama, dan smoke test UI offscreen (`QT_QPA_PLATFORM=offscreen` diatur otomatis oleh tes).
+- Tes unit mencakup warp pinggang/panjang kaki, worker pose async, parser landmark wajah, kontur/rambut, komposisi frame 9:16, perintah FFmpeg + batas thread x264, streaming FLV lokal, `CameraGrabber` (frame terbaru, error, stop), fallback DirectML→CPU (suara dan model swapper wajah), chunk suara aman 80 ms + restart bersih, koalesensi pratinjau, migrasi setelan lama, dan smoke test UI offscreen (`QT_QPA_PLATFORM=offscreen` diatur otomatis oleh tes).
 - `selfcheck.py` memeriksa berkas inti, launcher, orkestrator, modul aplikasi, ketersediaan model lokal, dan kebersihan bahasa.
 
 ## Performa di laptop ini (RTX 2050 4 GB, 16 thread)
@@ -180,7 +180,7 @@ python tools\selfcheck.py
 - **FFmpeg tidak ditemukan** — pasang di `C:\ffmpeg\bin\ffmpeg.exe` atau atur env `KINALIVE_FFMPEG`.
 - **Suara patah-patah / overrun** — default sudah 80 ms dan tidak ada perubahan chunk saat audio live. Bila memilih 60 ms lalu CPU kewalahan, aplikasi restart bersih sekali ke 80 ms (status menampilkan "Chunk dinaikkan otomatis ke 80 ms"). Bila di 80 ms masih muncul peringatan overrun, tutup aplikasi berat lain (browser, VTube Studio, encoder lain), pastikan backend CPU bila DirectML tidak stabil, dan periksa log `logs\vcclient-realtime.log` (baris `engine building` menandakan rebuild; log juga mencatat alasan fallback DirectML→CPU).
 - **Model wajah/pose/rambut gagal diunduh** — unduh manual dari URL MediaPipe (lihat `tools/kinalive_face.py` dan `tools/kinalive_body.py`) ke `assets\local\models\`. Jika model rambut tidak tersedia, face swap tetap berjalan tanpa ubah rambut dan log menampilkan "Ubah rambut tidak tersedia".
-- **DirectML error saat swap** — pastikan `facelive\modules\face_analyser.py` tetap memakai detektor CPU saat DML aktif (sudah dipatch di folder lokal).
+- **DirectML error saat swap** — pastikan `facelive\modules\face_analyser.py` tetap memakai detektor CPU saat DML aktif (sudah dipatch di folder lokal). Bila log menyebut `DirectML gagal memuat model` lalu `Face swap berjalan di CPU`, VRAM sedang penuh/terpakai aplikasi lain (OBS, VTube Studio, browser); tutup aplikasi GPU lain lalu mulai ulang kamera agar kembali ke DirectML. Status "Face swap siap" kini hanya muncul setelah model swapper benar-benar termuat.
 
 ## Lisensi dan komponen pihak ketiga
 

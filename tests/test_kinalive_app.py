@@ -172,6 +172,19 @@ class AppTest(unittest.TestCase):
         self.assertEqual(dummy.configs[-1].get("leg_length"), 0)
         w.pipeline = None
 
+    def test_use_kina_face_same_path_does_not_reload(self):
+        w = self._make_window()
+        dummy = _DummyPipeline()
+        w.pipeline = dummy
+        before_gen = w._face_gen
+        w._use_kina_face()
+        self.assertEqual(w._face_gen, before_gen)
+        self.assertEqual(dummy.configs, [])
+        self.assertIn("sudah aktif", w.log_view.toPlainText())
+        w.pipeline = None
+        w._voice_touched = False
+        w.close()
+
     def test_camera_selection_ui_and_persistence(self):
         w = self._make_window()
         labels = [w.camera_combo.itemText(i) for i in range(w.camera_combo.count())]

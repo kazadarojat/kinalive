@@ -7,8 +7,10 @@ InSwapper tetap berjalan di DirectML pada thread terpisah.
 """
 from __future__ import annotations
 
+import gc
 import os
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -41,6 +43,8 @@ DEFAULT_FACE = ROOT / "assets" / "local" / "face" / "kina_face.png"
 # Cache embedding wajah sumber agar restart kamera tidak memuat ulang InsightFace.
 _SOURCE_CACHE: dict[tuple[str, int, int], Any] = {}
 _HAIR_CACHE: dict[tuple[str, int, int], Any] = {}
+_SWAPPER_LOCK = threading.Lock()
+_SWAPPER_FORCE_CPU = False
 
 # Indeks Face Mesh MediaPipe untuk lima titik alignment ArcFace.
 _EYE_A = (33, 133)
@@ -784,7 +788,7 @@ class FaceSwapEngine:
         import modules.globals as g
 
         providers = ort.get_available_providers()
-        self._use_dml = "DmlExecutionProvider" in providers
+        self._use_dml = "DmlExecutionProvider" in providers and not _SWAPPER_FORCE_CPU
         g.execution_providers = ["DmlExecutionProvider"] if self._use_dml else ["CPUExecutionProvider"]
         g.det_size = 320
         g.mouth_mask = False
@@ -798,7 +802,12 @@ class FaceSwapEngine:
         g.frame_processors = ["face_swapper"]
         g.fp_ui = {"face_enhancer": False, "face_enhancer_gpen256": False, "face_enhancer_gpen512": False}
         self._prepared = True
-        self.log(f"Face swap memakai {'DirectML (GPU)' if self._use_dml else 'CPU'}.")
+        if self._use_dml:
+            self.log("Face swap memakai DirectML (GPU).")
+        else:
+            self.log("Face swap memakai CPU.")
+            if _SWAPPER_FORCE_CPU:
+                self.log("Catatan: GPU/DirectML sempat gagal; face swap berjalan di CPU (lebih lambat).")
 
     def load_source(self, path: str) -> Any:
         self.prepare_environment()
@@ -844,9 +853,41 @@ class FaceSwapEngine:
         return face
 
     def ensure_swapper(self) -> None:
+        global _SWAPPER_FORCE_CPU
         self.prepare_environment()
-        if self._swapper is None:
-            from modules.processors.frame import face_swapper as fs
+        if self._swapper is not None:
+            return
+        from modules import globals as g
+        from modules.processors.frame import face_swapper as fs
+
+        with _SWAPPER_LOCK:
+            if _SWAPPER_FORCE_CPU:
+                g.execution_providers = ["CPUExecutionProvider"]
+                self._use_dml = False
+            swapper = fs.get_face_swapper()
+            if swapper is None and self._use_dml:
+                reason = str(getattr(fs, "LAST_SWAPPER_ERROR", "") or "").strip()
+                self.log(
+                    "Face swap DirectML gagal memuat model"
+                    + (f" ({reason})" if reason else "")
+                    + "; beralih ke CPU (lebih lambat)."
+                )
+                _SWAPPER_FORCE_CPU = True
+                self._use_dml = False
+                g.execution_providers = ["CPUExecutionProvider"]
+                gc.collect()
+                swapper = fs.get_face_swapper()
+                if swapper is not None:
+                    self.log(
+                        "Face swap berjalan di CPU. Tutup aplikasi GPU lain lalu mulai ulang kamera "
+                        "agar kembali memakai DirectML."
+                    )
+            if swapper is None:
+                _SWAPPER_FORCE_CPU = True
+                raise RuntimeError(
+                    "Model face swapper gagal dimuat di GPU maupun CPU. "
+                    "Pastikan facelive/models/inswapper_128_fp16.onnx tidak rusak."
+                )
             self._swapper = fs.AsyncLiveSwapper()
 
     def swap(self, target: Any, frame: np.ndarray,
